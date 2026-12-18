@@ -729,8 +729,6 @@
       'use strict';
 
       // -------------------- 1. APPLICATION STATE --------------------
-      var LOCAL_SETTINGS_FALLBACK_KEY = 'haramaton_settings_fallback';
-      var LOCAL_MATCHES_FALLBACK_KEY = 'haramaton_matches_fallback';
 
       var allMatches = [];
       var leagueTitle = 'הרמתון';
@@ -738,14 +736,13 @@
       var searchQuery = '';
       var selectedMonthFilter = 'ALL';
 
-      // Per-card active slide states (mobile unified index & desktop newspaper page index)
-      var mobileSlideIndexMap = {};
-      var desktopNewsIndexMap = {};
+      // Per-card active newspaper page index
+      var newsIndexMap = {};
 
       // Touch swipe tracking on feed cards
       var feedTouchStartX = 0;
       var feedTouchStartY = 0;
-      var feedSwipeContext = null; // { matchId, scope: 'mobile' | 'desktop-news' }
+      var feedSwipeContext = null; // { matchId }
       var suppressNextFeedClick = false;
 
       // Upload / Edit Form State
@@ -753,7 +750,7 @@
       var compressedNewsDataUrls = []; // Array of base64 data URLs for the matchweek edition
       var pendingDeleteId = null;
 
-      // Cloud Sync State ('local' | 'preview' | 'custom')
+      // Cloud Sync State ('local' | 'cloud')
       var cloudState = {
         mode: 'local',
         ready: false,
@@ -779,34 +776,38 @@
       var lbTouchStartX = 0;
       var lbTouchStartY = 0;
 
-      // -------------------- 2. INDEXEDDB + LOCALSTORAGE FALLBACK ENGINE --------------------
+      // -------------------- 2. LOCAL CACHE (INDEXEDDB) --------------------
       var DB_NAME = 'HaramatonArchiveDB';
       var DB_VERSION = 1;
       var STORE_MATCHES = 'matches';
       var STORE_SETTINGS = 'settings';
+      var dbPromise = null;
 
       function openIndexedDB() {
-        return new Promise(function (resolve, reject) {
-          if (!window.indexedDB) {
-            reject(new Error('IndexedDB unavailable'));
-            return;
-          }
-          var request = window.indexedDB.open(DB_NAME, DB_VERSION);
-          request.onupgradeneeded = function (event) {
-            var db = event.target.result;
-            if (!db.objectStoreNames.contains(STORE_MATCHES)) {
-              db.createObjectStore(STORE_MATCHES, { keyPath: 'id' });
-            }
-            if (!db.objectStoreNames.contains(STORE_SETTINGS)) {
-              db.createObjectStore(STORE_SETTINGS, { keyPath: 'key' });
-            }
-          };
-          request.onsuccess = function (event) {
-            resolve(event.target.result);
-          };
-          request.onerror = function (event) {
-            reject(event.target.error || new Error('IndexedDB open failed'));
-          };
+        if (!dbPromise) {
+          dbPromise = new Promise(function (resolve, reject) {
+            if (!window.indexedDB) { reject(new Error('IndexedDB unavailable')); return; }
+            var request = window.indexedDB.open(DB_NAME, DB_VERSION);
+            request.onupgradeneeded = function (event) {
+              var db = event.target.result;
+              if (!db.objectStoreNames.contains(STORE_MATCHES)) db.createObjectStore(STORE_MATCHES, { keyPath: 'id' });
+              if (!db.objectStoreNames.contains(STORE_SETTINGS)) db.createObjectStore(STORE_SETTINGS, { keyPath: 'key' });
+            };
+            request.onsuccess = function (event) { resolve(event.target.result); };
+            request.onerror = function (event) { reject(event.target.error || new Error('IndexedDB open failed')); };
+          });
+        }
+        return dbPromise;
+      }
+
+      function idbRequest(storeName, mode, run) {
+        return openIndexedDB().then(function (db) {
+          return new Promise(function (resolve, reject) {
+            var tx = db.transaction(storeName, mode);
+            var request = run(tx.objectStore(storeName));
+            tx.oncomplete = function () { resolve(request ? request.result : undefined); };
+            tx.onerror = function () { reject(tx.error); };
+          });
         });
       }
 
@@ -814,120 +815,47 @@
         getSettings: async function () {
           var fallback = { title: 'הרמתון', seeded: false };
           try {
-            var raw = localStorage.getItem(LOCAL_SETTINGS_FALLBACK_KEY);
-            if (raw) {
-              var parsed = JSON.parse(raw);
-              fallback = Object.assign(fallback, parsed);
-            }
-          } catch (e) {}
-
-          try {
-            var db = await openIndexedDB();
-            return await new Promise(function (resolve) {
-              var tx = db.transaction(STORE_SETTINGS, 'readonly');
-              var store = tx.objectStore(STORE_SETTINGS);
-              var req = store.get('app_settings');
-              req.onsuccess = function () {
-                if (req.result && req.result.value) {
-                  resolve(Object.assign(fallback, req.result.value));
-                } else {
-                  resolve(fallback);
-                }
-              };
-              req.onerror = function () {
-                resolve(fallback);
-              };
-            });
-          } catch (e) {
-            return fallback;
-          }
+            var record = await idbRequest(STORE_SETTINGS, 'readonly', function (store) { return store.get('app_settings'); });
+            return record && record.value ? Object.assign(fallback, record.value) : fallback;
+          } catch (e) { return fallback; }
         },
-
         saveSettings: async function (partial) {
-          var current = await LocalDB.getSettings();
-          var updated = Object.assign({}, current, partial);
-          try {
-            localStorage.setItem(LOCAL_SETTINGS_FALLBACK_KEY, JSON.stringify(updated));
-          } catch (e) {}
-
-          try {
-            var db = await openIndexedDB();
-            await new Promise(function (resolve) {
-              var tx = db.transaction(STORE_SETTINGS, 'readwrite');
-              var store = tx.objectStore(STORE_SETTINGS);
-              store.put({ key: 'app_settings', value: updated });
-              tx.oncomplete = function () { resolve(); };
-              tx.onerror = function () { resolve(); };
-            });
-          } catch (e) {}
+          var updated = Object.assign({}, await LocalDB.getSettings(), partial);
+          try { await idbRequest(STORE_SETTINGS, 'readwrite', function (store) { store.put({ key: 'app_settings', value: updated }); }); } catch (e) {}
           return updated;
         },
-
         getAllMatches: async function () {
-          try {
-            var db = await openIndexedDB();
-            var records = await new Promise(function (resolve, reject) {
-              var tx = db.transaction(STORE_MATCHES, 'readonly');
-              var store = tx.objectStore(STORE_MATCHES);
-              var req = store.getAll();
-              req.onsuccess = function () { resolve(req.result || []); };
-              req.onerror = function () { reject(req.error); };
-            });
-            return records;
-          } catch (e) {
-            try {
-              var raw = localStorage.getItem(LOCAL_MATCHES_FALLBACK_KEY);
-              return raw ? JSON.parse(raw) : [];
-            } catch (err) {
-              return [];
-            }
-          }
+          try { return await idbRequest(STORE_MATCHES, 'readonly', function (store) { return store.getAll(); }) || []; }
+          catch (e) { return []; }
         },
-
         saveMatch: async function (matchRecord) {
-          try {
-            var db = await openIndexedDB();
-            await new Promise(function (resolve, reject) {
-              var tx = db.transaction(STORE_MATCHES, 'readwrite');
-              var store = tx.objectStore(STORE_MATCHES);
-              store.put(matchRecord);
-              tx.oncomplete = function () { resolve(); };
-              tx.onerror = function () { reject(tx.error); };
-            });
-          } catch (e) {
-            try {
-              var existing = JSON.parse(localStorage.getItem(LOCAL_MATCHES_FALLBACK_KEY) || '[]');
-              var idx = existing.findIndex(function (m) { return m.id === matchRecord.id; });
-              if (idx >= 0) existing[idx] = matchRecord;
-              else existing.unshift(matchRecord);
-              localStorage.setItem(LOCAL_MATCHES_FALLBACK_KEY, JSON.stringify(existing));
-            } catch (err) {}
-          }
+          try { await idbRequest(STORE_MATCHES, 'readwrite', function (store) { store.put(matchRecord); }); } catch (e) {}
         },
-
         deleteMatch: async function (id) {
-          try {
-            var db = await openIndexedDB();
-            await new Promise(function (resolve, reject) {
-              var tx = db.transaction(STORE_MATCHES, 'readwrite');
-              var store = tx.objectStore(STORE_MATCHES);
-              store.delete(id);
-              tx.oncomplete = function () { resolve(); };
-              tx.onerror = function () { reject(tx.error); };
-            });
-          } catch (e) {
-            try {
-              var existing = JSON.parse(localStorage.getItem(LOCAL_MATCHES_FALLBACK_KEY) || '[]');
-              var filtered = existing.filter(function (m) { return m.id !== id; });
-              localStorage.setItem(LOCAL_MATCHES_FALLBACK_KEY, JSON.stringify(filtered));
-            } catch (err) {}
-          }
+          try { await idbRequest(STORE_MATCHES, 'readwrite', function (store) { store.delete(id); }); } catch (e) {}
         }
       };
 
       // -------------------- 3. GENERAL UI & DATA HELPERS --------------------
+      function $(elementId) { return document.getElementById(elementId); }
+
+      var ICON_PATHS = {
+        trophy: '<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"></path><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"></path><path d="M4 22h16"></path><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"></path>',
+        newspaper: '<path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"></path><path d="M10 6h8v4h-8V6Z"></path>',
+        calendar: '<rect width="18" height="18" x="3" y="4" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line>',
+        edit: '<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"></path>',
+        trash: '<path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path>',
+        zoom: '<circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line><line x1="11" y1="8" x2="11" y2="14"></line><line x1="8" y1="11" x2="14" y2="11"></line>',
+        chevronRight: '<polyline points="9 18 15 12 9 6"></polyline>',
+        chevronLeft: '<polyline points="15 18 9 12 15 6"></polyline>'
+      };
+
+      function icon(name, className) {
+        return `<svg class="${className || 'w-4 h-4'}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${ICON_PATHS[name] || ''}</svg>`;
+      }
+
       function bindEvent(elementId, eventName, handler) {
-        var el = document.getElementById(elementId);
+        var el = $(elementId);
         if (el) {
           el.addEventListener(eventName, handler);
         }
@@ -1063,7 +991,7 @@
       }
 
       function showToast(message, type) {
-        var container = document.getElementById('toastContainer');
+        var container = $('toastContainer');
         if (!container) return;
 
         var toast = document.createElement('div');
@@ -1092,15 +1020,15 @@
 
       function applyLeagueTitle(newTitle) {
         leagueTitle = (newTitle && newTitle.trim()) ? newTitle.trim() : 'הרמתון';
-        var titleEl = document.getElementById('leagueTitleText');
+        var titleEl = $('leagueTitleText');
         if (titleEl) titleEl.textContent = leagueTitle;
         document.title = leagueTitle + ' • שחקן המשחק ועיתון הסיכום';
       }
 
       function updateConnectionBadge(mode) {
-        var badge = document.getElementById('connectionBadge');
-        var dot = document.getElementById('connectionDot');
-        var text = document.getElementById('connectionText');
+        var badge = $('connectionBadge');
+        var dot = $('connectionDot');
+        var text = $('connectionText');
         if (!badge || !dot || !text) return;
         if (mode === 'cloud') {
           badge.className = 'mt-1 inline-flex items-center gap-1.5 text-xs text-emerald-300 bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-0.5 rounded-full';
@@ -1115,10 +1043,10 @@
 
       // -------------------- 4. STATS, FILTERS & FEED RENDERING --------------------
       function updateStatsAndFilters() {
-        var totalEl = document.getElementById('statTotalWeeks');
-        var latestEl = document.getElementById('statLatestDate');
-        var topPlayerEl = document.getElementById('statTopPlayer');
-        var monthBar = document.getElementById('monthFilterBar');
+        var totalEl = $('statTotalWeeks');
+        var latestEl = $('statLatestDate');
+        var topPlayerEl = $('statTopPlayer');
+        var monthBar = $('monthFilterBar');
 
         if (totalEl) totalEl.textContent = String(allMatches.length);
 
@@ -1215,136 +1143,17 @@
         }
       }
 
-      // Build inner HTML for Mobile Unified Carousel (all images of the matchweek in one place)
-      function buildMobileUnifiedViewerHtml(match) {
-        var safeId = escapeHtml(match.id);
-        var slides = getMatchMediaSlides(match);
-        if (slides.length === 0) return '';
-
-        var activeIdx = mobileSlideIndexMap[match.id] || 0;
-        if (activeIdx < 0 || activeIdx >= slides.length) {
-          activeIdx = 0;
-          mobileSlideIndexMap[match.id] = 0;
-        }
-        var currentSlide = slides[activeIdx];
-        var isMotm = currentSlide.type === 'motm';
-
-        // Top quick-switch pill tabs
-        var tabsHtml = slides.map(function (slide, idx) {
-          var active = idx === activeIdx;
-          var btnClass;
-          if (active) {
-            btnClass = slide.type === 'motm'
-              ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-sm'
-              : 'bg-emerald-500 text-slate-950 border-emerald-400 shadow-sm';
-          } else {
-            btnClass = 'bg-slate-900/90 text-slate-300 border-slate-800 hover:border-slate-700';
-          }
-
-          var iconSvg = slide.type === 'motm'
-            ? '<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"></path><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"></path><path d="M4 22h16"></path><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"></path></svg>'
-            : '<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"></path><path d="M10 6h8v4h-8V6Z"></path></svg>';
-
-          return (
-            '<button type="button" data-action="mobile-goto" data-id="' + safeId + '" data-index="' + idx + '" ' +
-              'class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all shrink-0 ' + btnClass + '">' +
-              iconSvg +
-              '<span>' + escapeHtml(slide.tabLabel) + '</span>' +
-            '</button>'
-          );
-        }).join('');
-
-        // Dot indicators
-        var dotsHtml = slides.length > 1
-          ? '<div class="flex items-center justify-center gap-1.5 py-2.5 bg-slate-950/90 border-t border-slate-800/80">' +
-              slides.map(function (slide, idx) {
-                var active = idx === activeIdx;
-                var dotClass = active
-                  ? (slide.type === 'motm' ? 'w-5 bg-amber-400' : 'w-5 bg-emerald-400')
-                  : 'w-2 bg-slate-700 hover:bg-slate-600';
-                return (
-                  '<button type="button" aria-label="תמונה ' + (idx + 1) + '" data-action="mobile-goto" data-id="' + safeId + '" data-index="' + idx + '" ' +
-                    'class="h-2 rounded-full transition-all ' + dotClass + '"></button>'
-                );
-              }).join('') +
-            '</div>'
-          : '';
-
-        var borderClass = isMotm ? 'border-amber-500/30' : 'border-emerald-500/30';
-        var headerGradient = isMotm ? 'from-amber-500/15' : 'from-emerald-500/15';
-        var badgeIconBg = isMotm ? 'gold-gradient' : 'emerald-gradient';
-        var badgeTextColor = isMotm ? 'text-amber-400/95' : 'text-emerald-400/95';
-        var zoomBtnClass = isMotm
-          ? 'text-amber-300 bg-amber-500/15 border border-amber-500/30'
-          : 'text-emerald-300 bg-emerald-500/15 border border-emerald-500/30';
-
-        var badgeIcon = isMotm
-          ? '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"></path><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"></path><path d="M4 22h16"></path><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"></path></svg>'
-          : '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"></path><path d="M10 6h8v4h-8V6Z"></path></svg>';
-
-        var arrowsHtml = slides.length > 1
-          ? '<button type="button" aria-label="התמונה הקודמת" data-action="mobile-prev" data-id="' + safeId + '" ' +
-              'class="absolute right-2.5 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-slate-950/85 active:scale-95 text-white border border-slate-700/90 shadow-lg flex items-center justify-center">' +
-              '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>' +
-            '</button>' +
-            '<button type="button" aria-label="התמונה הבאה" data-action="mobile-next" data-id="' + safeId + '" ' +
-              'class="absolute left-2.5 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-slate-950/85 active:scale-95 text-white border border-slate-700/90 shadow-lg flex items-center justify-center">' +
-              '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>' +
-            '</button>'
-          : '';
-
-        return (
-          '<div class="space-y-3">' +
-            '<!-- Unified Quick-Switch Tabs -->' +
-            '<div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">' +
-              tabsHtml +
-            '</div>' +
-
-            '<!-- Unified Image Frame -->' +
-            '<div class="bg-slate-950/85 border ' + borderClass + ' rounded-2xl overflow-hidden shadow-lg">' +
-              '<div class="px-3.5 py-2.5 bg-gradient-to-l ' + headerGradient + ' to-transparent border-b border-slate-800/80 flex items-center justify-between gap-2">' +
-                '<div class="flex items-center gap-2 min-w-0">' +
-                  '<span class="w-7 h-7 rounded-lg ' + badgeIconBg + ' text-slate-950 flex items-center justify-center shrink-0">' +
-                    badgeIcon +
-                  '</span>' +
-                  '<div class="min-w-0">' +
-                    '<p class="text-[10px] font-bold ' + badgeTextColor + ' tracking-wide">' + escapeHtml(currentSlide.badge) + '</p>' +
-                    '<p class="font-display text-sm font-extrabold text-white truncate">' + escapeHtml(currentSlide.headerTitle) + '</p>' +
-                  '</div>' +
-                '</div>' +
-
-                '<div class="flex items-center gap-2 shrink-0">' +
-                  (slides.length > 1
-                    ? '<span class="text-[11px] font-bold text-slate-300 bg-slate-900 px-2 py-1 rounded-lg border border-slate-800">' + (activeIdx + 1) + ' / ' + slides.length + '</span>'
-                    : '') +
-                  '<button type="button" data-action="lightbox" data-id="' + safeId + '" data-slide-index="' + activeIdx + '" ' +
-                    'class="text-xs font-bold px-2.5 py-1 rounded-lg ' + zoomBtnClass + ' transition-colors">הגדל</button>' +
-                '</div>' +
-              '</div>' +
-
-              '<div data-swipe-match="' + safeId + '" data-swipe-scope="mobile" data-action="lightbox" data-id="' + safeId + '" data-slide-index="' + activeIdx + '" ' +
-                'class="relative min-h-[280px] max-h-[420px] bg-slate-950 flex items-center justify-center cursor-pointer overflow-hidden select-none">' +
-                arrowsHtml +
-                '<img src="' + safeImageSrc(currentSlide.src) + '" alt="' + escapeHtml(currentSlide.headerTitle) + '" loading="lazy" class="w-full h-full max-h-[400px] object-contain" />' +
-              '</div>' +
-
-              dotsHtml +
-            '</div>' +
-          '</div>'
-        );
-      }
-
-      // Build inner HTML for Desktop Newspaper Column (supports 1 or multiple pages)
-      function buildDesktopNewspaperColumnHtml(match) {
+      // Newspaper column HTML (supports 1 or multiple pages)
+      function buildNewspaperColumnHtml(match) {
         var safeId = escapeHtml(match.id);
         var safeDate = escapeHtml(formatHebrewDate(match.matchDate));
         var newsImgs = getNewspaperImages(match);
         var totalNews = newsImgs.length;
 
-        var activeNewsIdx = desktopNewsIndexMap[match.id] || 0;
+        var activeNewsIdx = newsIndexMap[match.id] || 0;
         if (activeNewsIdx < 0 || activeNewsIdx >= totalNews) {
           activeNewsIdx = 0;
-          desktopNewsIndexMap[match.id] = 0;
+          newsIndexMap[match.id] = 0;
         }
 
         var activeSrc = newsImgs[activeNewsIdx] || '';
@@ -1356,13 +1165,13 @@
           : 'מהדורת המחזור';
 
         var arrowsHtml = totalNews > 1
-          ? '<button type="button" aria-label="העמוד הקודם" data-action="desktop-news-prev" data-id="' + safeId + '" ' +
+          ? '<button type="button" aria-label="העמוד הקודם" data-action="news-prev" data-id="' + safeId + '" ' +
               'class="absolute right-3 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-slate-950/85 hover:bg-emerald-500 text-white hover:text-slate-950 border border-slate-700 shadow-lg flex items-center justify-center transition-colors">' +
-              '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>' +
+              icon('chevronRight', 'w-5 h-5') +
             '</button>' +
-            '<button type="button" aria-label="העמוד הבא" data-action="desktop-news-next" data-id="' + safeId + '" ' +
+            '<button type="button" aria-label="העמוד הבא" data-action="news-next" data-id="' + safeId + '" ' +
               'class="absolute left-3 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-slate-950/85 hover:bg-emerald-500 text-white hover:text-slate-950 border border-slate-700 shadow-lg flex items-center justify-center transition-colors">' +
-              '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>' +
+              icon('chevronLeft', 'w-5 h-5') +
             '</button>'
           : '';
 
@@ -1371,7 +1180,7 @@
               newsImgs.map(function (_, idx) {
                 var isCurr = idx === activeNewsIdx;
                 return (
-                  '<button type="button" data-action="desktop-news-goto" data-id="' + safeId + '" data-index="' + idx + '" ' +
+                  '<button type="button" data-action="news-goto" data-id="' + safeId + '" data-index="' + idx + '" ' +
                     'class="px-3 py-1 rounded-lg text-xs font-bold transition-colors ' +
                     (isCurr
                       ? 'bg-emerald-500 text-slate-950'
@@ -1386,7 +1195,7 @@
           '<div class="px-4 py-3 bg-gradient-to-l from-emerald-500/15 to-transparent border-b border-emerald-500/20 flex items-center justify-between gap-2">' +
             '<div class="flex items-center gap-2 min-w-0">' +
               '<span class="w-7 h-7 rounded-lg emerald-gradient text-slate-950 flex items-center justify-center shrink-0">' +
-                '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"></path><path d="M10 6h8v4h-8V6Z"></path></svg>' +
+                icon('newspaper') +
               '</span>' +
               '<div>' +
                 '<p class="text-[11px] font-bold text-emerald-400/90 uppercase tracking-wide">עיתון סיכום המשחק</p>' +
@@ -1394,11 +1203,11 @@
               '</div>' +
             '</div>' +
             '<button type="button" data-action="lightbox" data-id="' + safeId + '" data-slide-index="' + lightboxIdx + '" class="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-300 hover:text-slate-950 px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-400 transition-colors shrink-0">' +
-              '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line><line x1="11" y1="8" x2="11" y2="14"></line><line x1="8" y1="11" x2="14" y2="11"></line></svg>' +
+              icon('zoom', 'w-3.5 h-3.5') +
               '<span>קרא בהגדלה</span>' +
             '</button>' +
           '</div>' +
-          '<div data-swipe-match="' + safeId + '" data-swipe-scope="desktop-news" data-action="lightbox" data-id="' + safeId + '" data-slide-index="' + lightboxIdx + '" class="relative group flex-1 min-h-[260px] sm:min-h-[320px] bg-slate-950 flex items-center justify-center cursor-pointer overflow-hidden">' +
+          '<div data-swipe-match="' + safeId + '" data-swipe-scope="news" data-action="lightbox" data-id="' + safeId + '" data-slide-index="' + lightboxIdx + '" class="relative group flex-1 min-h-[260px] sm:min-h-[320px] bg-slate-950 flex items-center justify-center cursor-pointer overflow-hidden">' +
             arrowsHtml +
             '<img src="' + safeImageSrc(activeSrc) + '" alt="עיתון סיכום המשחק - ' + safeDate + '" loading="lazy" class="w-full h-full max-h-[380px] object-contain group-hover:scale-[1.02] transition-transform duration-300" />' +
             '<div class="absolute inset-0 bg-black/0 group-hover:bg-black/25 transition-colors flex items-end justify-center p-3 opacity-0 group-hover:opacity-100 pointer-events-none">' +
@@ -1412,20 +1221,14 @@
       function refreshSingleMatchCardView(matchId) {
         var match = allMatches.find(function (m) { return m.id === matchId; });
         if (!match) return;
-        var mobileContainer = document.querySelector('[data-mobile-viewer="' + matchId + '"]');
-        if (mobileContainer) {
-          mobileContainer.innerHTML = buildMobileUnifiedViewerHtml(match);
-        }
-        var desktopNewsContainer = document.querySelector('[data-desktop-news-viewer="' + matchId + '"]');
-        if (desktopNewsContainer) {
-          desktopNewsContainer.innerHTML = buildDesktopNewspaperColumnHtml(match);
-        }
+        var container = document.querySelector('[data-news-viewer="' + matchId + '"]');
+        if (container) container.innerHTML = buildNewspaperColumnHtml(match);
       }
 
       function renderMatchesFeed() {
-        var emptyState = document.getElementById('emptyState');
-        var noResultsState = document.getElementById('noFilterResultsState');
-        var feedEl = document.getElementById('weeklyFeed');
+        var emptyState = $('emptyState');
+        var noResultsState = $('noFilterResultsState');
+        var feedEl = $('weeklyFeed');
         if (!feedEl) return;
 
         if (allMatches.length === 0) {
@@ -1478,8 +1281,7 @@
           var safeTitle = escapeHtml(match.title || 'סיכום המחזור השבועי');
           var safeMotmName = escapeHtml(match.motmName || 'כוכב המשחק');
 
-          var mobileUnifiedHtml = buildMobileUnifiedViewerHtml(match);
-          var desktopNewsHtml = buildDesktopNewspaperColumnHtml(match);
+          var newsHtml = buildNewspaperColumnHtml(match);
 
           return (
             '<article class="bg-slate-900/75 backdrop-blur-md border border-slate-800/90 hover:border-emerald-500/30 rounded-3xl overflow-hidden shadow-xl transition-all">' +
@@ -1487,7 +1289,7 @@
               '<div class="px-4 sm:px-7 py-3.5 sm:py-4 bg-slate-950/70 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">' +
                 '<div class="flex flex-wrap items-center gap-2 sm:gap-3 min-w-0">' +
                   '<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs sm:text-sm font-bold">' +
-                    '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect width="18" height="18" x="3" y="4" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>' +
+                    icon('calendar', 'w-3.5 h-3.5') +
                     '<span>' + safeDate + '</span>' +
                   '</span>' +
                   '<h2 class="font-display text-base sm:text-xl font-extrabold text-white truncate">' + safeTitle + '</h2>' +
@@ -1495,29 +1297,23 @@
 
                 '<div class="flex items-center gap-2">' +
                   '<button type="button" data-action="edit" data-id="' + safeId + '" title="ערוך מחזור" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-semibold transition-colors">' +
-                    '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"></path></svg>' +
+                    icon('edit', 'w-3.5 h-3.5') +
                     '<span>עריכה</span>' +
                   '</button>' +
                   '<button type="button" data-action="delete" data-id="' + safeId + '" title="מחק מחזור" class="p-2 rounded-xl bg-slate-800/90 hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 transition-colors">' +
-                    '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path></svg>' +
+                    icon('trash') +
                   '</button>' +
                 '</div>' +
               '</div>' +
 
-              '<!-- MOBILE VIEW (< 1024px): All Matchweek Images Unified in One Switchable Place -->' +
-              '<div class="block lg:hidden p-4" data-mobile-viewer="' + safeId + '">' +
-                mobileUnifiedHtml +
-              '</div>' +
-
-              '<!-- DESKTOP VIEW (>= 1024px): Side-by-Side MVP + Multi-Page Newspaper -->' +
-              '<div class="hidden lg:grid lg:grid-cols-12 gap-6 items-stretch p-7">' +
+              '<div class="grid lg:grid-cols-12 gap-4 sm:gap-6 items-stretch p-4 sm:p-7">' +
 
                 '<!-- Man of the Match Column -->' +
                 '<div class="lg:col-span-5 flex flex-col bg-slate-950/75 border border-amber-500/25 rounded-2xl overflow-hidden shadow-gold-glow">' +
                   '<div class="px-4 py-3 bg-gradient-to-l from-amber-500/15 to-transparent border-b border-amber-500/20 flex items-center justify-between gap-2">' +
                     '<div class="flex items-center gap-2 min-w-0">' +
                       '<span class="w-7 h-7 rounded-lg gold-gradient text-slate-950 flex items-center justify-center shrink-0">' +
-                        '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"></path><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"></path><path d="M4 22h16"></path><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"></path></svg>' +
+                        icon('trophy') +
                       '</span>' +
                       '<div class="min-w-0">' +
                         '<p class="text-[11px] font-bold text-amber-400/90 uppercase tracking-wide">שחקן המשחק • MVP</p>' +
@@ -1535,8 +1331,8 @@
                 '</div>' +
 
                 '<!-- Match Summary Newspaper Column (Multi-Page Support) -->' +
-                '<div data-desktop-news-viewer="' + safeId + '" class="lg:col-span-7 flex flex-col bg-slate-950/75 border border-emerald-500/25 rounded-2xl overflow-hidden">' +
-                  desktopNewsHtml +
+                '<div data-news-viewer="' + safeId + '" class="lg:col-span-7 flex flex-col bg-slate-950/75 border border-emerald-500/25 rounded-2xl overflow-hidden">' +
+                  newsHtml +
                 '</div>' +
 
               '</div>' +
@@ -1549,29 +1345,29 @@
 
       // -------------------- 5. UPLOAD / EDIT MODAL & MULTI-IMAGE COMPRESSION --------------------
       function showFormError(msg) {
-        var banner = document.getElementById('formErrorBanner');
-        var text = document.getElementById('formErrorText');
+        var banner = $('formErrorBanner');
+        var text = $('formErrorText');
         if (text) text.textContent = msg;
         if (banner) banner.classList.remove('hidden');
       }
 
       function hideFormError() {
-        var banner = document.getElementById('formErrorBanner');
+        var banner = $('formErrorBanner');
         if (banner) banner.classList.add('hidden');
       }
 
       function updateFormattedDatePreview() {
-        var input = document.getElementById('matchDateInput');
-        var preview = document.getElementById('formattedDatePreview');
+        var input = $('matchDateInput');
+        var preview = $('formattedDatePreview');
         if (!input || !preview) return;
         preview.textContent = input.value ? formatHebrewDate(input.value) : '';
       }
 
       function renderNewsUploadPreviews() {
-        var promptEl = document.getElementById('newsPrompt');
-        var wrapEl = document.getElementById('newsPreviewWrapper');
-        var gridEl = document.getElementById('newsThumbsGrid');
-        var countBadgeEl = document.getElementById('newsCountBadge');
+        var promptEl = $('newsPrompt');
+        var wrapEl = $('newsPreviewWrapper');
+        var gridEl = $('newsThumbsGrid');
+        var countBadgeEl = $('newsCountBadge');
         if (!promptEl || !wrapEl || !gridEl) return;
 
         if (compressedNewsDataUrls.length === 0) {
@@ -1602,10 +1398,10 @@
               '<div class="px-1.5 py-1 bg-slate-900/95 border-t border-slate-800 flex items-center justify-between gap-1">' +
                 '<div class="flex items-center gap-1">' +
                   '<button type="button" data-news-action="move-prev" data-index="' + idx + '" ' + (isFirst ? 'disabled' : '') + ' title="הזז ימינה" class="p-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-30 text-slate-300 text-[10px]">' +
-                    '<svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"></polyline></svg>' +
+                    icon('chevronRight', 'w-3 h-3') +
                   '</button>' +
                   '<button type="button" data-news-action="move-next" data-index="' + idx + '" ' + (isLast ? 'disabled' : '') + ' title="הזז שמאלה" class="p-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-30 text-slate-300 text-[10px]">' +
-                    '<svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"></polyline></svg>' +
+                    icon('chevronLeft', 'w-3 h-3') +
                   '</button>' +
                 '</div>' +
                 '<button type="button" data-news-action="remove" data-index="' + idx + '" title="הסר תמונה" class="p-1 rounded bg-rose-500/15 hover:bg-rose-500 text-rose-300 hover:text-white transition-colors">' +
@@ -1621,16 +1417,16 @@
         compressedMotmDataUrl = '';
         compressedNewsDataUrls = [];
 
-        var motmPrompt = document.getElementById('motmPrompt');
-        var motmWrap = document.getElementById('motmPreviewWrapper');
-        var motmImg = document.getElementById('motmPreviewImg');
-        var motmInput = document.getElementById('motmFileInput');
+        var motmPrompt = $('motmPrompt');
+        var motmWrap = $('motmPreviewWrapper');
+        var motmImg = $('motmPreviewImg');
+        var motmInput = $('motmFileInput');
         if (motmPrompt) motmPrompt.classList.remove('hidden');
         if (motmWrap) motmWrap.classList.add('hidden');
         if (motmImg) motmImg.src = '';
         if (motmInput) motmInput.value = '';
 
-        var newsInput = document.getElementById('newsFileInput');
+        var newsInput = $('newsFileInput');
         if (newsInput) newsInput.value = '';
         renderNewsUploadPreviews();
       }
@@ -1639,17 +1435,17 @@
         hideFormError();
         resetDropZonePreviews();
 
-        var form = document.getElementById('matchForm');
+        var form = $('matchForm');
         if (form) form.reset();
 
-        document.getElementById('editingMatchId').value = '';
-        document.getElementById('matchDateInput').value = getDateOffsetString(0);
+        $('editingMatchId').value = '';
+        $('matchDateInput').value = getDateOffsetString(0);
         updateFormattedDatePreview();
 
-        document.getElementById('uploadModalTitle').textContent = 'העלאת מחזור חדש';
-        document.getElementById('submitBtnText').textContent = 'פרסם מחזור בארכיון';
+        $('uploadModalTitle').textContent = 'העלאת מחזור חדש';
+        $('submitBtnText').textContent = 'פרסם מחזור בארכיון';
 
-        var modal = document.getElementById('uploadModal');
+        var modal = $('uploadModal');
         if (modal) modal.classList.remove('hidden');
       }
 
@@ -1657,18 +1453,18 @@
         hideFormError();
         resetDropZonePreviews();
 
-        document.getElementById('editingMatchId').value = match.id;
-        document.getElementById('matchDateInput').value = match.matchDate || getDateOffsetString(0);
-        document.getElementById('motmNameInput').value = match.motmName || '';
-        document.getElementById('matchTitleInput').value = match.title || '';
+        $('editingMatchId').value = match.id;
+        $('matchDateInput').value = match.matchDate || getDateOffsetString(0);
+        $('motmNameInput').value = match.motmName || '';
+        $('matchTitleInput').value = match.title || '';
         updateFormattedDatePreview();
 
         if (match.motmImage) {
           compressedMotmDataUrl = match.motmImage;
-          document.getElementById('motmPreviewImg').src = safeImageSrc(match.motmImage);
-          document.getElementById('motmSizeBadge').textContent = 'תמונה קיימת';
-          document.getElementById('motmPrompt').classList.add('hidden');
-          document.getElementById('motmPreviewWrapper').classList.remove('hidden');
+          $('motmPreviewImg').src = safeImageSrc(match.motmImage);
+          $('motmSizeBadge').textContent = 'תמונה קיימת';
+          $('motmPrompt').classList.add('hidden');
+          $('motmPreviewWrapper').classList.remove('hidden');
         }
 
         var existingNews = getNewspaperImages(match);
@@ -1677,15 +1473,15 @@
           renderNewsUploadPreviews();
         }
 
-        document.getElementById('uploadModalTitle').textContent = 'עריכת פרטי מחזור';
-        document.getElementById('submitBtnText').textContent = 'שמור שינויים';
+        $('uploadModalTitle').textContent = 'עריכת פרטי מחזור';
+        $('submitBtnText').textContent = 'שמור שינויים';
 
-        var modal = document.getElementById('uploadModal');
+        var modal = $('uploadModal');
         if (modal) modal.classList.remove('hidden');
       }
 
       function closeUploadModal() {
-        var modal = document.getElementById('uploadModal');
+        var modal = $('uploadModal');
         if (modal) modal.classList.add('hidden');
         hideFormError();
       }
@@ -1852,11 +1648,11 @@
       }
 
       function setupMultiNewspaperDropZone() {
-        var dropZoneEl = document.getElementById('newsDropZone');
-        var fileInputEl = document.getElementById('newsFileInput');
-        var addMoreBtnEl = document.getElementById('addMoreNewsBtn');
-        var clearAllBtnEl = document.getElementById('clearAllNewsBtn');
-        var thumbsGridEl = document.getElementById('newsThumbsGrid');
+        var dropZoneEl = $('newsDropZone');
+        var fileInputEl = $('newsFileInput');
+        var addMoreBtnEl = $('addMoreNewsBtn');
+        var clearAllBtnEl = $('clearAllNewsBtn');
+        var thumbsGridEl = $('newsThumbsGrid');
         if (!dropZoneEl || !fileInputEl) return;
 
         async function processSelectedNewsFiles(fileList) {
@@ -1966,8 +1762,8 @@
       }
 
       function applyLightboxTransform() {
-        var imgEl = document.getElementById('lightboxImage');
-        var stageEl = document.getElementById('lightboxStage');
+        var imgEl = $('lightboxImage');
+        var stageEl = $('lightboxStage');
         if (!imgEl) return;
         imgEl.style.transform = 'translate(' + lbTranslateX + 'px, ' + lbTranslateY + 'px) scale(' + lbZoom + ')';
         if (stageEl) {
@@ -1998,13 +1794,13 @@
         var currentSlide = slides[lightboxSlideIndex];
         var isMotm = currentSlide.type === 'motm';
 
-        var imgEl = document.getElementById('lightboxImage');
-        var badgeEl = document.getElementById('lightboxBadge');
-        var titleEl = document.getElementById('lightboxTitle');
-        var dateEl = document.getElementById('lightboxDate');
-        var tabsContainer = document.getElementById('lightboxTabsContainer');
-        var prevBtn = document.getElementById('lbPrevSlideBtn');
-        var nextBtn = document.getElementById('lbNextSlideBtn');
+        var imgEl = $('lightboxImage');
+        var badgeEl = $('lightboxBadge');
+        var titleEl = $('lightboxTitle');
+        var dateEl = $('lightboxDate');
+        var tabsContainer = $('lightboxTabsContainer');
+        var prevBtn = $('lbPrevSlideBtn');
+        var nextBtn = $('lbNextSlideBtn');
 
         if (imgEl) {
           imgEl.src = safeImageSrc(currentSlide.src);
@@ -2057,12 +1853,12 @@
         lightboxSlideIndex = typeof slideIndex === 'number' && !isNaN(slideIndex) ? slideIndex : 0;
         resetLightboxTransform();
         renderLightboxContent();
-        var lbModal = document.getElementById('lightboxModal');
+        var lbModal = $('lightboxModal');
         if (lbModal) lbModal.classList.remove('hidden');
       }
 
       function closeLightbox() {
-        var lbModal = document.getElementById('lightboxModal');
+        var lbModal = $('lightboxModal');
         if (lbModal) lbModal.classList.add('hidden');
         lightboxMatch = null;
         isDraggingLb = false;
@@ -2258,9 +2054,9 @@
       // -------------------- 8. SYNCHRONOUS EVENT BINDINGS & BOOTSTRAP --------------------
       function bindAllEventListeners() {
         // 1. Editable League Title
-        var titleEditForm = document.getElementById('titleEditForm');
-        var titleDisplayContainer = document.getElementById('titleDisplayContainer');
-        var leagueTitleInput = document.getElementById('leagueTitleInput');
+        var titleEditForm = $('titleEditForm');
+        var titleDisplayContainer = $('titleDisplayContainer');
+        var leagueTitleInput = $('leagueTitleInput');
 
         bindEvent('editTitleBtn', 'click', function () {
           if (leagueTitleInput) leagueTitleInput.value = leagueTitle;
@@ -2298,10 +2094,10 @@
         // 3. Drop Zones: Single MOTM + Multi-Image Edition
         setupSingleImageDropZone('motmDropZone', 'motmFileInput', 'changeMotmBtn', 800, function (res) {
           compressedMotmDataUrl = res.dataUrl;
-          document.getElementById('motmPreviewImg').src = res.dataUrl;
-          document.getElementById('motmSizeBadge').textContent = 'מוכן (' + res.kbSize + ' KB)';
-          document.getElementById('motmPrompt').classList.add('hidden');
-          document.getElementById('motmPreviewWrapper').classList.remove('hidden');
+          $('motmPreviewImg').src = res.dataUrl;
+          $('motmSizeBadge').textContent = 'מוכן (' + res.kbSize + ' KB)';
+          $('motmPrompt').classList.add('hidden');
+          $('motmPreviewWrapper').classList.remove('hidden');
         });
 
         setupMultiNewspaperDropZone();
@@ -2311,10 +2107,10 @@
           e.preventDefault();
           hideFormError();
 
-          var matchDate = document.getElementById('matchDateInput').value;
-          var title = document.getElementById('matchTitleInput').value.trim();
-          var motmName = document.getElementById('motmNameInput').value.trim();
-          var editId = document.getElementById('editingMatchId').value;
+          var matchDate = $('matchDateInput').value;
+          var title = $('matchTitleInput').value.trim();
+          var motmName = $('motmNameInput').value.trim();
+          var editId = $('editingMatchId').value;
 
           if (!matchDate) {
             showFormError('אנא בחרו את תאריך המשחק.');
@@ -2329,8 +2125,8 @@
             return;
           }
 
-          var submitBtn = document.getElementById('submitMatchBtn');
-          var spinner = document.getElementById('submitSpinner');
+          var submitBtn = $('submitMatchBtn');
+          var spinner = $('submitSpinner');
           if (submitBtn) submitBtn.disabled = true;
           if (spinner) spinner.classList.remove('hidden');
 
@@ -2365,8 +2161,7 @@
               allMatches.unshift(matchRecord);
             }
 
-            mobileSlideIndexMap[matchRecord.id] = 0;
-            desktopNewsIndexMap[matchRecord.id] = 0;
+            newsIndexMap[matchRecord.id] = 0;
 
             updateStatsAndFilters();
             renderMatchesFeed();
@@ -2385,7 +2180,7 @@
           }
         });
 
-        // 6. Weekly Feed Delegation (Mobile Unified Switcher, Desktop Newspaper Switcher, Lightbox, Edit, Delete)
+        // 6. Weekly Feed Delegation (Newspaper Switcher, Lightbox, Edit, Delete)
         var weeklyFeedEl = bindEvent('weeklyFeed', 'click', function (e) {
           if (suppressNextFeedClick) {
             e.preventDefault();
@@ -2400,33 +2195,19 @@
           var match = allMatches.find(function (m) { return m.id === id; });
           if (!match) return;
 
-          if (action === 'mobile-prev' || action === 'mobile-next' || action === 'mobile-goto') {
-            e.stopPropagation();
-            var slides = getMatchMediaSlides(match);
-            if (slides.length <= 1) return;
-            var curr = mobileSlideIndexMap[id] || 0;
-            if (action === 'mobile-prev') {
-              curr = (curr - 1 + slides.length) % slides.length;
-            } else if (action === 'mobile-next') {
-              curr = (curr + 1) % slides.length;
-            } else {
-              curr = parseInt(target.dataset.index, 10) || 0;
-            }
-            mobileSlideIndexMap[id] = curr;
-            refreshSingleMatchCardView(id);
-          } else if (action === 'desktop-news-prev' || action === 'desktop-news-next' || action === 'desktop-news-goto') {
+          if (action === 'news-prev' || action === 'news-next' || action === 'news-goto') {
             e.stopPropagation();
             var newsImgs = getNewspaperImages(match);
             if (newsImgs.length <= 1) return;
-            var currNews = desktopNewsIndexMap[id] || 0;
-            if (action === 'desktop-news-prev') {
+            var currNews = newsIndexMap[id] || 0;
+            if (action === 'news-prev') {
               currNews = (currNews - 1 + newsImgs.length) % newsImgs.length;
-            } else if (action === 'desktop-news-next') {
+            } else if (action === 'news-next') {
               currNews = (currNews + 1) % newsImgs.length;
             } else {
               currNews = parseInt(target.dataset.index, 10) || 0;
             }
-            desktopNewsIndexMap[id] = currNews;
+            newsIndexMap[id] = currNews;
             refreshSingleMatchCardView(id);
           } else if (action === 'lightbox') {
             var slideIdx = parseInt(target.dataset.slideIndex, 10);
@@ -2435,12 +2216,12 @@
             openEditModal(match);
           } else if (action === 'delete') {
             pendingDeleteId = match.id;
-            var delModal = document.getElementById('deleteConfirmModal');
+            var delModal = $('deleteConfirmModal');
             if (delModal) delModal.classList.remove('hidden');
           }
         });
 
-        // Touch Swipe Support on Mobile Unified Viewer & Desktop Newspaper Viewer
+        // Touch Swipe Support on Newspaper Viewer
         if (weeklyFeedEl) {
           weeklyFeedEl.addEventListener('touchstart', function (e) {
             if (e.touches.length !== 1) return;
@@ -2453,7 +2234,7 @@
             feedTouchStartY = e.touches[0].clientY;
             feedSwipeContext = {
               matchId: swipeTarget.dataset.swipeMatch,
-              scope: swipeTarget.dataset.swipeScope || 'mobile'
+              scope: swipeTarget.dataset.swipeScope || 'news'
             };
           }, { passive: true });
 
@@ -2471,19 +2252,11 @@
               suppressNextFeedClick = true;
               setTimeout(function () { suppressNextFeedClick = false; }, 320);
 
-              if (ctx.scope === 'mobile') {
-                var slides = getMatchMediaSlides(match);
-                if (slides.length <= 1) return;
-                var curr = mobileSlideIndexMap[ctx.matchId] || 0;
-                mobileSlideIndexMap[ctx.matchId] = dx < 0
-                  ? (curr + 1) % slides.length
-                  : (curr - 1 + slides.length) % slides.length;
-                refreshSingleMatchCardView(ctx.matchId);
-              } else if (ctx.scope === 'desktop-news') {
+              if (ctx.scope === 'news') {
                 var newsImgs = getNewspaperImages(match);
                 if (newsImgs.length <= 1) return;
-                var currNews = desktopNewsIndexMap[ctx.matchId] || 0;
-                desktopNewsIndexMap[ctx.matchId] = dx < 0
+                var currNews = newsIndexMap[ctx.matchId] || 0;
+                newsIndexMap[ctx.matchId] = dx < 0
                   ? (currNews + 1) % newsImgs.length
                   : (currNews - 1 + newsImgs.length) % newsImgs.length;
                 refreshSingleMatchCardView(ctx.matchId);
@@ -2495,7 +2268,7 @@
         // 7. Delete Confirmation Modal
         bindEvent('cancelDeleteBtn', 'click', function () {
           pendingDeleteId = null;
-          var delModal = document.getElementById('deleteConfirmModal');
+          var delModal = $('deleteConfirmModal');
           if (delModal) delModal.classList.add('hidden');
         });
 
@@ -2503,7 +2276,7 @@
           if (!pendingDeleteId) return;
           var targetId = pendingDeleteId;
           pendingDeleteId = null;
-          var delModal = document.getElementById('deleteConfirmModal');
+          var delModal = $('deleteConfirmModal');
           if (delModal) delModal.classList.add('hidden');
 
           await LocalDB.deleteMatch(targetId);
@@ -2518,8 +2291,8 @@
         });
 
         // 8. Search & Sort Toolbar
-        var searchInput = document.getElementById('searchInput');
-        var clearSearchBtn = document.getElementById('clearSearchBtn');
+        var searchInput = $('searchInput');
+        var clearSearchBtn = $('clearSearchBtn');
         bindEvent('searchInput', 'input', function (e) {
           searchQuery = e.target.value;
           if (clearSearchBtn) clearSearchBtn.classList.toggle('hidden', !searchQuery);
@@ -2535,7 +2308,7 @@
 
         bindEvent('sortToggleBtn', 'click', function () {
           sortNewestFirst = !sortNewestFirst;
-          var sortLabel = document.getElementById('sortLabel');
+          var sortLabel = $('sortLabel');
           if (sortLabel) {
             sortLabel.textContent = sortNewestFirst
               ? 'החדש ביותר תחילה'
@@ -2688,7 +2461,7 @@
 
         // 12. Keyboard Navigation (Escape + Arrow Keys in Lightbox)
         window.addEventListener('keydown', function (e) {
-          var lb = document.getElementById('lightboxModal');
+          var lb = $('lightboxModal');
           if (lb && !lb.classList.contains('hidden')) {
             if (e.key === 'Escape') {
               closeLightbox();
@@ -2709,8 +2482,8 @@
           }
 
           if (e.key === 'Escape') {
-            var up = document.getElementById('uploadModal');
-            var dl = document.getElementById('deleteConfirmModal');
+            var up = $('uploadModal');
+            var dl = $('deleteConfirmModal');
             if (up && !up.classList.contains('hidden')) closeUploadModal();
             if (dl && !dl.classList.contains('hidden')) {
               pendingDeleteId = null;
@@ -2731,7 +2504,7 @@
 
           allMatches = storedMatches;
 
-          var loadingState = document.getElementById('loadingState');
+          var loadingState = $('loadingState');
           if (loadingState) loadingState.classList.add('hidden');
 
           updateStatsAndFilters();
@@ -2740,7 +2513,7 @@
           initCloudEngine();
         } catch (err) {
           console.error('Bootstrap error:', err);
-          var loadingEl = document.getElementById('loadingState');
+          var loadingEl = $('loadingState');
           if (loadingEl) loadingEl.classList.add('hidden');
         }
       }
