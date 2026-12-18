@@ -200,7 +200,7 @@
         </div>
         <div>
           <p class="text-xs sm:text-sm text-slate-400 font-medium">מחזורים בארכיון</p>
-          <p id="statTotalWeeks" class="font-display text-2xl sm:text-3xl font-black text-white mt-0.5">0</p>
+          <p id="statTotalWeeks" class="font-display text-2xl sm:text-3xl font-black text-white mt-0.5">…</p>
         </div>
       </div>
 
@@ -489,17 +489,17 @@
                   <path d="M15 18h-5"></path>
                   <path d="M10 6h8v4h-8V6Z"></path>
                 </svg>
-                <span>תמונות מהדורת המחזור (עיתון סיכום)</span>
+                <span>תמונות וסרטונים למהדורת המחזור (עיתון סיכום)</span>
                 <span class="text-rose-400">*</span>
               </label>
-              <span class="text-[11px] text-emerald-400/80 font-medium">ניתן לבחור כמה תמונות</span>
+              <span class="text-[11px] text-emerald-400/80 font-medium">ניתן לבחור כמה תמונות וסרטונים</span>
             </div>
 
             <div
               id="newsDropZone"
               class="relative group border-2 border-dashed border-emerald-500/35 hover:border-emerald-400 bg-slate-950/70 rounded-2xl p-4 text-center transition-all cursor-pointer min-h-[240px] flex flex-col items-center justify-center overflow-hidden"
             >
-              <input id="newsFileInput" type="file" accept="image/*" multiple class="hidden" />
+              <input id="newsFileInput" type="file" accept="image/*,video/*" multiple class="hidden" />
 
               <!-- Empty Drop Prompt -->
               <div id="newsPrompt" class="space-y-2 pointer-events-none">
@@ -509,8 +509,8 @@
                     <path d="M10 6h8v4h-8V6Z"></path>
                   </svg>
                 </div>
-                <p class="text-sm font-bold text-slate-200">גררו לכאן תמונה אחת או יותר, או לחצו לבחירה</p>
-                <p class="text-xs text-slate-500">בחרו כמה עמודים שתרצו למהדורת המחזור</p>
+                <p class="text-sm font-bold text-slate-200">גררו לכאן תמונות או סרטונים, או לחצו לבחירה</p>
+                <p class="text-xs text-slate-500">בחרו כמה עמודים וסרטונים שתרצו למהדורת המחזור</p>
               </div>
 
               <!-- Multi-Image Preview Container -->
@@ -532,7 +532,7 @@
                       type="button"
                       class="inline-flex items-center gap-1 text-xs font-bold px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 transition-colors"
                     >
-                      <span>+ הוסף עוד תמונות</span>
+                      <span>+ הוסף עוד</span>
                     </button>
                   </div>
                 </div>
@@ -655,6 +655,14 @@
         </svg>
       </button>
 
+      <video
+        id="lightboxVideo"
+        controls
+        playsinline
+        preload="metadata"
+        class="hidden max-h-full max-w-full object-contain rounded-xl shadow-2xl"
+      ></video>
+
       <img
         id="lightboxImage"
         src=""
@@ -732,6 +740,8 @@
       // -------------------- 1. APPLICATION STATE --------------------
 
       var allMatches = [];
+      var localMatchesCache = [];
+      var initialDataShown = false;
       var leagueTitle = 'הרמתון';
       var sortNewestFirst = true;
       var searchQuery = '';
@@ -748,7 +758,7 @@
 
       // Upload / Edit Form State
       var compressedMotmDataUrl = '';
-      var compressedNewsDataUrls = []; // Array of base64 data URLs for the matchweek edition
+      var newsMediaItems = []; // Edition media: { src, file? } — images as data URLs, videos as File + preview URL
       var pendingDeleteId = null;
 
       // Cloud Sync State ('local' | 'cloud')
@@ -760,6 +770,8 @@
         db: null,
         auth: null,
         fsMod: null,
+        storage: null,
+        storageMod: null,
         appId: 'haramaton-live',
         unsubMatches: null,
         unsubSettings: null
@@ -883,6 +895,19 @@
           if (parsed.protocol === 'https:') return escapeHtml(parsed.href);
         } catch (e) {}
         return '';
+      }
+
+      function isVideoSrc(src) {
+        if (!src) return false;
+        var value = String(src);
+        return /^data:video\//i.test(value) || /\.(mp4|webm|mov|m4v)(\?|%3F|&|$)/i.test(value);
+      }
+
+      function safeMediaSrc(value) {
+        if (!value) return '';
+        var src = String(value).trim();
+        if (/^data:video\/(?:mp4|webm|quicktime);base64,[a-z0-9+/=\s]+$/i.test(src)) return escapeHtml(src);
+        return safeImageSrc(src);
       }
 
       function generateUniqueId() {
@@ -1208,13 +1233,18 @@
               '<span>קרא בהגדלה</span>' +
             '</button>' +
           '</div>' +
-          '<div data-swipe-match="' + safeId + '" data-swipe-scope="news" data-action="lightbox" data-id="' + safeId + '" data-slide-index="' + lightboxIdx + '" class="relative group flex-1 min-h-[260px] sm:min-h-[320px] bg-slate-950 flex items-center justify-center cursor-pointer overflow-hidden">' +
-            arrowsHtml +
-            '<img src="' + safeImageSrc(activeSrc) + '" alt="עיתון סיכום המשחק - ' + safeDate + '" loading="lazy" class="w-full h-full max-h-[380px] object-contain group-hover:scale-[1.02] transition-transform duration-300" />' +
-            '<div class="absolute inset-0 bg-black/0 group-hover:bg-black/25 transition-colors flex items-end justify-center p-3 opacity-0 group-hover:opacity-100 pointer-events-none">' +
-              '<span class="px-3.5 py-1.5 rounded-full bg-slate-950/90 border border-emerald-500/40 text-emerald-300 text-xs font-bold shadow-lg">לחצו לקריאת הכתבות בזום</span>' +
-            '</div>' +
-          '</div>' +
+          (isVideoSrc(activeSrc)
+            ? '<div data-swipe-match="' + safeId + '" data-swipe-scope="news" class="relative group flex-1 min-h-[260px] sm:min-h-[320px] bg-slate-950 flex items-center justify-center overflow-hidden">' +
+                arrowsHtml +
+                '<video src="' + safeMediaSrc(activeSrc) + '" controls preload="metadata" playsinline class="w-full h-full max-h-[380px] object-contain"></video>' +
+              '</div>'
+            : '<div data-swipe-match="' + safeId + '" data-swipe-scope="news" data-action="lightbox" data-id="' + safeId + '" data-slide-index="' + lightboxIdx + '" class="relative group flex-1 min-h-[260px] sm:min-h-[320px] bg-slate-950 flex items-center justify-center cursor-pointer overflow-hidden">' +
+                arrowsHtml +
+                '<img src="' + safeImageSrc(activeSrc) + '" alt="עיתון סיכום המשחק - ' + safeDate + '" loading="lazy" class="w-full h-full max-h-[380px] object-contain group-hover:scale-[1.02] transition-transform duration-300" />' +
+                '<div class="absolute inset-0 bg-black/0 group-hover:bg-black/25 transition-colors flex items-end justify-center p-3 opacity-0 group-hover:opacity-100 pointer-events-none">' +
+                  '<span class="px-3.5 py-1.5 rounded-full bg-slate-950/90 border border-emerald-500/40 text-emerald-300 text-xs font-bold shadow-lg">לחצו לקריאת הכתבות בזום</span>' +
+                '</div>' +
+              '</div>') +
           pagePillsHtml
         );
       }
@@ -1224,6 +1254,17 @@
         if (!match) return;
         var container = document.querySelector('[data-news-viewer="' + matchId + '"]');
         if (container) container.innerHTML = buildNewspaperColumnHtml(match);
+      }
+
+      function showInitialData(matches) {
+        allMatches = matches || [];
+        if (!initialDataShown) {
+          initialDataShown = true;
+          var loadingState = $('loadingState');
+          if (loadingState) loadingState.classList.add('hidden');
+        }
+        updateStatsAndFilters();
+        renderMatchesFeed();
       }
 
       function renderMatchesFeed() {
@@ -1371,7 +1412,7 @@
         var countBadgeEl = $('newsCountBadge');
         if (!promptEl || !wrapEl || !gridEl) return;
 
-        if (compressedNewsDataUrls.length === 0) {
+        if (newsMediaItems.length === 0) {
           promptEl.classList.remove('hidden');
           wrapEl.classList.add('hidden');
           gridEl.innerHTML = '';
@@ -1382,18 +1423,22 @@
         wrapEl.classList.remove('hidden');
 
         if (countBadgeEl) {
-          countBadgeEl.textContent = compressedNewsDataUrls.length === 1
-            ? 'תמונה אחת נבחרה'
-            : (compressedNewsDataUrls.length + ' תמונות נבחרו');
+          countBadgeEl.textContent = newsMediaItems.length === 1
+            ? 'פריט אחד נבחר'
+            : (newsMediaItems.length + ' פריטים נבחרו');
         }
 
-        gridEl.innerHTML = compressedNewsDataUrls.map(function (src, idx) {
+        gridEl.innerHTML = newsMediaItems.map(function (item, idx) {
           var isFirst = idx === 0;
-          var isLast = idx === compressedNewsDataUrls.length - 1;
+          var isLast = idx === newsMediaItems.length - 1;
+          var itemIsVideo = !!(item.file && item.file.type.indexOf('video/') === 0) || isVideoSrc(item.src);
+          var thumbHtml = itemIsVideo
+            ? '<video src="' + safeMediaSrc(item.src) + '" muted preload="metadata" playsinline class="h-full w-full object-cover"></video>'
+            : '<img src="' + safeImageSrc(item.src) + '" alt="עמוד ' + (idx + 1) + '" class="h-full w-full object-cover" />';
           return (
             '<div class="relative bg-slate-900 border border-slate-700/90 rounded-xl overflow-hidden flex flex-col group/thumb">' +
               '<div class="relative h-24 w-full bg-slate-950 flex items-center justify-center overflow-hidden">' +
-                '<img src="' + safeImageSrc(src) + '" alt="עמוד ' + (idx + 1) + '" class="h-full w-full object-cover" />' +
+                thumbHtml +
                 '<span class="absolute top-1.5 right-1.5 px-2 py-0.5 rounded-md bg-slate-950/90 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold">עמוד ' + (idx + 1) + '</span>' +
               '</div>' +
               '<div class="px-1.5 py-1 bg-slate-900/95 border-t border-slate-800 flex items-center justify-between gap-1">' +
@@ -1416,7 +1461,7 @@
 
       function resetDropZonePreviews() {
         compressedMotmDataUrl = '';
-        compressedNewsDataUrls = [];
+        newsMediaItems = [];
 
         var motmPrompt = $('motmPrompt');
         var motmWrap = $('motmPreviewWrapper');
@@ -1470,7 +1515,7 @@
 
         var existingNews = getNewspaperImages(match);
         if (existingNews.length > 0) {
-          compressedNewsDataUrls = existingNews.slice();
+          newsMediaItems = existingNews.map(function (src) { return { src: src }; });
           renderNewsUploadPreviews();
         }
 
@@ -1584,7 +1629,9 @@
 
         var optimizedNews = [];
         for (var i = 0; i < matchRecord.newspaperImages.length; i++) {
-          var opt = await recompressDataUrl(matchRecord.newspaperImages[i], perPageDim, perPageQuality);
+          var opt = matchRecord.newspaperImages[i].indexOf('data:image/') === 0
+            ? await recompressDataUrl(matchRecord.newspaperImages[i], perPageDim, perPageQuality)
+            : matchRecord.newspaperImages[i];
           optimizedNews.push(opt);
         }
         matchRecord.newspaperImages = optimizedNews;
@@ -1658,19 +1705,27 @@
 
         async function processSelectedNewsFiles(fileList) {
           var files = Array.prototype.slice.call(fileList || []).filter(function (f) {
-            return f && f.type && f.type.indexOf('image/') === 0;
+            return f && f.type && (f.type.indexOf('image/') === 0 || f.type.indexOf('video/') === 0);
           });
           if (files.length === 0) {
-            showFormError('אנא בחרו קובצי תמונה תקינים (JPG, PNG או WEBP).');
+            showFormError('אנא בחרו קובצי תמונה או סרטון תקינים.');
             return;
           }
           hideFormError();
           for (var i = 0; i < files.length; i++) {
             try {
-              var res = await compressImageFile(files[i], 1220, 0.80, 260);
-              compressedNewsDataUrls.push(res.dataUrl);
+              if (files[i].type.indexOf('video/') === 0) {
+                if (files[i].size > 50 * 1024 * 1024) {
+                  showFormError('הסרטון גדול מדי (מקסימום 50MB).');
+                  continue;
+                }
+                newsMediaItems.push({ src: URL.createObjectURL(files[i]), file: files[i] });
+              } else {
+                var res = await compressImageFile(files[i], 1220, 0.80, 260);
+                newsMediaItems.push({ src: res.dataUrl });
+              }
             } catch (err) {
-              showFormError(err.message || 'שגיאה בעיבוד אחת התמונות');
+              showFormError(err.message || 'שגיאה בעיבוד אחד הקבצים');
             }
           }
           renderNewsUploadPreviews();
@@ -1693,7 +1748,7 @@
         if (clearAllBtnEl) {
           clearAllBtnEl.addEventListener('click', function (e) {
             e.stopPropagation();
-            compressedNewsDataUrls = [];
+            newsMediaItems = [];
             fileInputEl.value = '';
             renderNewsUploadPreviews();
           });
@@ -1706,18 +1761,18 @@
             e.stopPropagation();
             var action = btn.dataset.newsAction;
             var idx = parseInt(btn.dataset.index, 10);
-            if (isNaN(idx) || idx < 0 || idx >= compressedNewsDataUrls.length) return;
+            if (isNaN(idx) || idx < 0 || idx >= newsMediaItems.length) return;
 
             if (action === 'remove') {
-              compressedNewsDataUrls.splice(idx, 1);
+              newsMediaItems.splice(idx, 1);
             } else if (action === 'move-prev' && idx > 0) {
-              var tempPrev = compressedNewsDataUrls[idx - 1];
-              compressedNewsDataUrls[idx - 1] = compressedNewsDataUrls[idx];
-              compressedNewsDataUrls[idx] = tempPrev;
-            } else if (action === 'move-next' && idx < compressedNewsDataUrls.length - 1) {
-              var tempNext = compressedNewsDataUrls[idx + 1];
-              compressedNewsDataUrls[idx + 1] = compressedNewsDataUrls[idx];
-              compressedNewsDataUrls[idx] = tempNext;
+              var tempPrev = newsMediaItems[idx - 1];
+              newsMediaItems[idx - 1] = newsMediaItems[idx];
+              newsMediaItems[idx] = tempPrev;
+            } else if (action === 'move-next' && idx < newsMediaItems.length - 1) {
+              var tempNext = newsMediaItems[idx + 1];
+              newsMediaItems[idx + 1] = newsMediaItems[idx];
+              newsMediaItems[idx] = tempNext;
             }
             renderNewsUploadPreviews();
           });
@@ -1803,8 +1858,14 @@
         var prevBtn = $('lbPrevSlideBtn');
         var nextBtn = $('lbNextSlideBtn');
 
-        if (imgEl) {
-          imgEl.src = safeImageSrc(currentSlide.src);
+        var videoEl = $('lightboxVideo');
+        if (videoEl) { videoEl.pause(); }
+        if (isVideoSrc(currentSlide.src)) {
+          if (imgEl) { imgEl.classList.add('hidden'); imgEl.src = ''; }
+          if (videoEl) { videoEl.src = safeMediaSrc(currentSlide.src); videoEl.classList.remove('hidden'); }
+        } else {
+          if (videoEl) { videoEl.classList.add('hidden'); videoEl.removeAttribute('src'); videoEl.load(); }
+          if (imgEl) { imgEl.classList.remove('hidden'); imgEl.src = safeImageSrc(currentSlide.src); }
         }
         if (badgeEl) {
           badgeEl.textContent = currentSlide.badge;
@@ -1859,6 +1920,8 @@
       }
 
       function closeLightbox() {
+        var videoEl = $('lightboxVideo');
+        if (videoEl) videoEl.pause();
         var lbModal = $('lightboxModal');
         if (lbModal) lbModal.classList.add('hidden');
         lightboxMatch = null;
@@ -1898,11 +1961,13 @@
         var appMod = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js');
         var authMod = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js');
         var fsMod = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
+        var storageMod = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js');
 
 
         var fbApp = appMod.initializeApp(config);
         var auth = authMod.getAuth(fbApp);
         var db = fsMod.getFirestore(fbApp);
+        var storage = storageMod.getStorage(fbApp);
 
         await authMod.signInAnonymously(auth);
 
@@ -1919,6 +1984,8 @@
         cloudState.db = db;
         cloudState.auth = auth;
         cloudState.fsMod = fsMod;
+        cloudState.storage = storage;
+        cloudState.storageMod = storageMod;
         cloudState.appId = appId;
 
         updateConnectionBadge('cloud');
@@ -1958,17 +2025,33 @@
                 await LocalDB.saveMatch(remoteMatches[i]);
               }
               await LocalDB.saveSettings({ seeded: true });
-              allMatches = remoteMatches;
-              updateStatsAndFilters();
-              renderMatchesFeed();
-            } else if (allMatches.length > 0) {
+              showInitialData(remoteMatches);
+            } else if (!initialDataShown && localMatchesCache.length > 0) {
+              showInitialData(localMatchesCache);
               await syncAllLocalMatchesToCloud();
+            } else if (!initialDataShown) {
+              showInitialData([]);
             }
           },
           function (err) {
             console.warn('Matches snapshot error:', err);
           }
         );
+      }
+
+      async function uploadVideoToStorage(file) {
+        if (!cloudState.ready || !cloudState.storage || !cloudState.storageMod) {
+          throw new Error('העלאת סרטון דורשת חיבור לענן. המתינו לחיבור ונסו שוב.');
+        }
+        var ext = (file.name.split('.').pop() || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '') || 'mp4';
+        var path = 'haramaton/videos/' + Date.now() + '-' + Math.random().toString(36).slice(2, 9) + '.' + ext;
+        var ref = cloudState.storageMod.ref(cloudState.storage, path);
+        try {
+          await cloudState.storageMod.uploadBytes(ref, file, { contentType: file.type });
+        } catch (err) {
+          throw new Error('העלאת הסרטון נכשלה. בדקו ב-Firebase שה-Storage מופעל ושהחוקים מאפשרים העלאה.');
+        }
+        return cloudState.storageMod.getDownloadURL(ref);
       }
 
       async function saveMatchToCloud(matchRecord) {
@@ -2050,6 +2133,7 @@
         cloudState.mode = 'local';
         cloudState.ready = false;
         updateConnectionBadge('local');
+        if (!initialDataShown) showInitialData(localMatchesCache);
       }
 
       // -------------------- 8. SYNCHRONOUS EVENT BINDINGS & BOOTSTRAP --------------------
@@ -2121,8 +2205,8 @@
             showFormError('אנא העלו את תמונת שחקן המשחק.');
             return;
           }
-          if (!compressedNewsDataUrls || compressedNewsDataUrls.length === 0) {
-            showFormError('אנא העלו לפחות תמונה אחת למהדורת המחזור.');
+          if (!newsMediaItems || newsMediaItems.length === 0) {
+            showFormError('אנא העלו לפחות תמונה או סרטון אחד למהדורת המחזור.');
             return;
           }
 
@@ -2136,14 +2220,21 @@
               ? allMatches.find(function (m) { return m.id === editId; })
               : null;
 
+            var resolvedNewsSrcs = [];
+            for (var n = 0; n < newsMediaItems.length; n++) {
+              resolvedNewsSrcs.push(newsMediaItems[n].file
+                ? await uploadVideoToStorage(newsMediaItems[n].file)
+                : newsMediaItems[n].src);
+            }
+
             var matchRecord = {
               id: editId || generateUniqueId(),
               matchDate: matchDate,
               title: title,
               motmName: motmName,
               motmImage: compressedMotmDataUrl,
-              newspaperImages: compressedNewsDataUrls.slice(),
-              newspaperImage: compressedNewsDataUrls[0] || '',
+              newspaperImages: resolvedNewsSrcs,
+              newspaperImage: resolvedNewsSrcs[0] || '',
               createdAt: existingMatch ? (existingMatch.createdAt || Date.now()) : Date.now(),
               updatedAt: Date.now()
             };
@@ -2501,21 +2592,19 @@
           var settings = await LocalDB.getSettings();
           applyLeagueTitle(settings.title || 'הרמתון');
 
-          var storedMatches = await LocalDB.getAllMatches();
+          localMatchesCache = await LocalDB.getAllMatches();
+          allMatches = localMatchesCache;
 
-          allMatches = storedMatches;
-
-          var loadingState = $('loadingState');
-          if (loadingState) loadingState.classList.add('hidden');
-
-          updateStatsAndFilters();
-          renderMatchesFeed();
+          // Keep the loading skeleton until the first cloud snapshot, so stale
+          // local/sample dates never flash. Fall back to local after 10s.
+          setTimeout(function () {
+            if (!initialDataShown) showInitialData(localMatchesCache);
+          }, 10000);
 
           initCloudEngine();
         } catch (err) {
           console.error('Bootstrap error:', err);
-          var loadingEl = $('loadingState');
-          if (loadingEl) loadingEl.classList.add('hidden');
+          if (!initialDataShown) showInitialData(localMatchesCache);
         }
       }
 
