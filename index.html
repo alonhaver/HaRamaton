@@ -130,15 +130,13 @@
             </div>
 
             <!-- Live Storage & Cloud Sync Status Pill -->
-            <button
+            <div
               id="connectionBadge"
-              type="button"
-              class="mt-1 inline-flex items-center gap-1.5 text-xs text-sky-300 bg-sky-500/10 border border-sky-500/20 hover:bg-sky-500/20 px-2.5 py-0.5 rounded-full transition-colors cursor-pointer"
-              title="לחץ להפעלת שמירה אוטומטית בענן עבור כל החברים"
+              class="mt-1 inline-flex items-center gap-1.5 text-xs text-sky-300 bg-sky-500/10 border border-sky-500/20 px-2.5 py-0.5 rounded-full"
             >
               <span id="connectionDot" class="w-1.5 h-1.5 rounded-full bg-sky-400"></span>
-              <span id="connectionText">שמירה מקומית • לחץ להפעלת שמירה אוטומטית בענן</span>
-            </button>
+              <span id="connectionText">מתחבר לענן...</span>
+            </div>
 
             <!-- Inline Title Editor Form -->
             <form id="titleEditForm" class="hidden flex items-center gap-2">
@@ -166,34 +164,8 @@
           </div>
         </div>
 
-        <!-- Right Controls: Cloud Auto-Save + Download Site + Primary Upload CTA -->
+        <!-- Right Controls: Primary Upload CTA -->
         <div class="flex flex-wrap items-center justify-between sm:justify-end gap-2.5 sm:gap-3">
-          <button
-            id="openCloudModalBtn"
-            type="button"
-            class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-slate-800/90 hover:bg-slate-800 border border-sky-500/30 text-sky-300 hover:text-white text-xs sm:text-sm font-semibold transition-all cursor-pointer"
-            title="הפעלת שמירה אוטומטית בענן בלחיצה אחת"
-          >
-            <svg class="w-4 h-4 text-sky-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"></path>
-            </svg>
-            <span>שמירה בענן</span>
-          </button>
-
-          <button
-            id="openBackupModalBtn"
-            type="button"
-            class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-slate-800/90 hover:bg-slate-800 border border-slate-700 text-slate-200 hover:text-white text-xs sm:text-sm font-semibold transition-all cursor-pointer"
-            title="הורד את קובץ האתר מוכן להעלאה לאינטרנט"
-          >
-            <svg class="w-4 h-4 text-amber-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-              <polyline points="7 10 12 15 17 10"></polyline>
-              <line x1="12" y1="15" x2="12" y2="3"></line>
-            </svg>
-            <span>הורד קובץ להעלאה</span>
-          </button>
-
           <button
             id="openUploadModalBtn"
             type="button"
@@ -346,14 +318,6 @@
           >
             <span>+ העלה את השבוע הראשון</span>
           </button>
-          <button
-            id="loadDemoBtn"
-            type="button"
-            class="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium text-sm transition-colors"
-          >
-            <span>טען מחזורים לדוגמה</span>
-          </button>
-        </div>
       </div>
 
       <!-- No Search Results State -->
@@ -754,194 +718,9 @@
     </div>
   </div>
 
-  <!-- ==================== CLOUD SETTINGS MODAL (FIREBASE REAL-TIME SYNC) ==================== -->
-  <div id="cloudSettingsModal" class="hidden fixed inset-0 z-50 overflow-y-auto bg-black/80 backdrop-blur-sm p-4 flex items-center justify-center">
-    <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-xl w-full p-5 sm:p-6 space-y-5 shadow-2xl my-auto">
-      <div class="flex items-center justify-between">
-        <div class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-xl bg-sky-500/15 border border-sky-500/30 text-sky-400 flex items-center justify-center shrink-0">
-            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"></path>
-            </svg>
-          </div>
-          <div>
-            <h3 class="font-display text-lg font-extrabold text-white">חיבור שמירה בענן לכל החברים</h3>
-            <p class="text-xs text-slate-400">חינמי לגמרי • כל תמונה שתעלו תישמר ותופיע אצל כולם</p>
-          </div>
-        </div>
-        <button id="closeCloudModalBtn" type="button" class="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800">
-          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <line x1="18" y1="6" x2="6" y2="18"></line>
-            <line x1="6" y1="6" x2="18" y2="18"></line>
-          </svg>
-        </button>
-      </div>
-
-      <!-- Preview Environment Info Banner -->
-      <div id="previewCloudNotice" class="hidden bg-amber-500/10 border border-amber-500/30 rounded-2xl p-3.5 text-xs text-amber-200 leading-relaxed">
-        כרגע האתר מחובר לענן הזמני של חלון התצוגה. כדי שהשמירה האוטומטית תעבוד גם <strong>אחרי שתעלו את האתר לכתובת משלכם באינטרנט</strong>, חברו פרויקט חינמי של Google Firebase לפי 4 השלבים למטה:
-      </div>
-
-      <!-- Setup View -->
-      <div id="cloudSetupView" class="space-y-4">
-        <div class="bg-slate-950/90 border border-slate-800 rounded-2xl p-4 space-y-2.5 text-xs sm:text-sm text-slate-300 leading-relaxed">
-          <p class="font-bold text-sky-300">הגדרה חד-פעמית (2 דקות, חינם ללא כרטיס אשראי):</p>
-          <ol class="list-decimal list-inside space-y-1.5 text-slate-300">
-            <li>היכנסו ל-<a href="https://console.firebase.google.com" target="_blank" rel="noopener noreferrer" class="text-sky-400 underline font-bold">console.firebase.google.com</a> ולחצו <strong>Add project</strong> (תנו שם כמו <code>haramaton</code>).</li>
-            <li>בתפריט השמאלי: <strong>Build ← Firestore Database</strong> ← לחצו <strong>Create database</strong> ← בחרו <strong>Start in test mode</strong> ← <strong>Create</strong>.</li>
-            <li>בתפריט השמאלי: <strong>Build ← Authentication</strong> ← לחצו <strong>Get started</strong> ← הפעילו את <strong>Anonymous</strong> ולחצו <strong>Save</strong>.</li>
-            <li>לחצו על גלגל השיניים למעלה ← <strong>Project settings</strong> ← למטה תחת <em>Your apps</em> לחצו על אייקון <strong>&lt;/&gt;</strong> (Web), תנו שם והעתיקו את כל הקוד שמופיע (כולל <code>const firebaseConfig = ...</code>).</li>
-          </ol>
-        </div>
-
-        <div>
-          <label for="firebaseConfigPasteInput" class="block text-xs font-bold text-slate-300 mb-1.5">
-            הדביקו כאן את הקוד שהעתקתם מ-Firebase (כמו שהוא, בלי לשנות כלום):
-          </label>
-          <textarea
-            id="firebaseConfigPasteInput"
-            rows="5"
-            dir="ltr"
-            placeholder="const firebaseConfig = {&#10;  apiKey: &quot;AIzaSy...&quot;,&#10;  authDomain: &quot;haramaton.firebaseapp.com&quot;,&#10;  projectId: &quot;haramaton&quot;,&#10;  ...&#10;};"
-            class="w-full bg-slate-950 border border-slate-700 focus:border-sky-500 rounded-2xl p-3 text-xs font-mono text-sky-200 placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
-          ></textarea>
-        </div>
-
-        <p id="cloudConfigStatus" class="text-xs text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-xl p-3 hidden"></p>
-
-        <button
-          id="connectFirebaseBtn"
-          type="button"
-          class="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-display font-bold text-sm sm:text-base transition-all disabled:opacity-50"
-        >
-          <svg id="connectFirebaseSpinner" class="hidden w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none">
-            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
-          </svg>
-          <span id="connectFirebaseBtnText">הפעל ושמור חיבור ענן</span>
-        </button>
-      </div>
-
-      <!-- Connected View -->
-      <div id="cloudConnectedView" class="hidden space-y-4">
-        <div class="bg-emerald-500/10 border border-emerald-500/30 rounded-2xl p-4 space-y-2.5">
-          <div class="flex items-center gap-2 text-emerald-300 font-bold text-sm">
-            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
-            <span>השמירה האוטומטית בענן מחוברת ופעילה!</span>
-          </div>
-          <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
-            פרויקט מחובר: <strong id="connectedProjectIdLabel" class="text-emerald-300 font-mono"></strong>.
-            מעכשיו כל מחזור שתעלו נשמר אוטומטית בענן. לחצו על <strong>״הורד קובץ להעלאה״</strong> בראש האתר והעלו את הקובץ לרשת — החיבור הזה כבר מוטמע בתוכו עבור כל החברים!
-          </p>
-        </div>
-
-        <div class="flex items-center justify-between pt-1">
-          <button
-            id="disconnectFirebaseBtn"
-            type="button"
-            class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-rose-500/20 text-slate-300 hover:text-rose-300 text-xs font-semibold transition-colors"
-          >
-            החלף / נתק חיבור ענן
-          </button>
-          <button
-            id="closeCloudConnectedBtn"
-            type="button"
-            class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs sm:text-sm font-semibold"
-          >
-            סגור
-          </button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- ==================== SAVE & DOWNLOAD SITE MODAL ==================== -->
-  <div id="backupModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm p-4 flex items-center justify-center">
-    <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-lg w-full p-6 space-y-5 shadow-2xl">
-      <div class="flex items-center justify-between">
-        <div class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center">
-            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-              <polyline points="7 10 12 15 17 10"></polyline>
-              <line x1="12" y1="15" x2="12" y2="3"></line>
-            </svg>
-          </div>
-          <div>
-            <h3 class="font-display text-lg font-extrabold text-white">הורדת קובץ האתר להעלאה לאינטרנט</h3>
-            <p class="text-xs text-slate-400">כולל את כל המחזורים והגדרות הענן שהזנתם</p>
-          </div>
-        </div>
-        <button id="closeBackupModalBtn" type="button" class="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800">
-          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <line x1="18" y1="6" x2="6" y2="18"></line>
-            <line x1="6" y1="6" x2="18" y2="18"></line>
-          </svg>
-        </button>
-      </div>
-
-      <!-- Standalone HTML with embedded data & cloud config -->
-      <div class="bg-slate-950/90 border border-emerald-500/30 rounded-2xl p-4 space-y-3">
-        <div class="flex items-center justify-between">
-          <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300">קובץ מוכן לאחסון (index.html)</span>
-          <span id="backupMatchCountBadge" class="text-xs text-slate-400">0 מחזורים כלולים בקובץ</span>
-        </div>
-        <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
-          לחצו למטה כדי להוריד את הקובץ <code class="text-emerald-300">index.html</code> כשהוא כבר כולל בתוכו את כל התמונות שהעליתם ואת חיבור הענן שלכם. לאחר ההורדה, העלו את הקובץ לכל שירות אחסון (כמו <strong>Netlify</strong>, <strong>Vercel</strong> או דומיין פרטי) — והאתר באוויר!
-        </p>
-        <button
-          id="downloadStandaloneHtmlBtn"
-          type="button"
-          class="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl emerald-gradient hover:brightness-110 text-slate-950 font-display font-bold text-sm shadow-emerald-glow transition-all"
-        >
-          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-            <polyline points="7 10 12 15 17 10"></polyline>
-            <line x1="12" y1="15" x2="12" y2="3"></line>
-          </svg>
-          <span>הורד קובץ אתר מוכן להעלאה (index.html)</span>
-        </button>
-      </div>
-
-      <!-- Optional Local File Backup -->
-      <details class="bg-slate-950/60 border border-slate-800 rounded-2xl p-3.5 text-xs text-slate-400">
-        <summary class="cursor-pointer font-bold text-slate-300 select-none">אפשרויות גיבוי מתקדמות למחשב</summary>
-        <div class="mt-3 flex flex-wrap items-center gap-2.5">
-          <button
-            id="exportJsonBtn"
-            type="button"
-            class="flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold transition-colors"
-          >
-            <span>שמור עותק גיבוי למחשב</span>
-          </button>
-          <button
-            id="importJsonBtn"
-            type="button"
-            class="flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 font-bold transition-colors"
-          >
-            <span>שחזר עותק גיבוי</span>
-          </button>
-          <input id="importJsonInput" type="file" accept=".json,application/json" class="hidden" />
-        </div>
-      </details>
-
-      <div class="flex justify-end pt-1">
-        <button
-          id="closeBackupFooterBtn"
-          type="button"
-          class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs sm:text-sm font-medium"
-        >
-          סגור
-        </button>
-      </div>
-    </div>
-  </div>
-
   <!-- ==================== TOAST NOTIFICATION ==================== -->
   <div id="toastContainer" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none flex flex-col items-center gap-2 w-full max-w-md px-4"></div>
 
-  <!-- Preloaded Archive & Cloud Payload (populated automatically when exporting standalone HTML) -->
-  <script id="preloadedArchiveData">window.__PRELOADED_ARCHIVE__ = null;</script>
   <script id="embeddedFirebaseConfigData">window.__EMBEDDED_FIREBASE_CONFIG__ = {"apiKey":"AIzaSyC7QF37f4JVlB2EW4L-dWbIe-1h0HktuIY","authDomain":"haramaton.firebaseapp.com","projectId":"haramaton","storageBucket":"haramaton.firebasestorage.app","messagingSenderId":"912941522982","appId":"1:912941522982:web:afd1d9bae2c7c35cc186e7","measurementId":"G-PXRFJKT1NH"};</script>
 
   <!-- ==================== APPLICATION LOGIC (SYNCHRONOUS + FIREBASE REAL-TIME CLOUD SYNC) ==================== -->
@@ -950,7 +729,6 @@
       'use strict';
 
       // -------------------- 1. APPLICATION STATE --------------------
-      var CUSTOM_FIREBASE_STORAGE_KEY = 'haramaton_custom_firebase_config_v1';
       var LOCAL_SETTINGS_FALLBACK_KEY = 'haramaton_settings_fallback';
       var LOCAL_MATCHES_FALLBACK_KEY = 'haramaton_matches_fallback';
 
@@ -1324,194 +1102,18 @@
         var dot = document.getElementById('connectionDot');
         var text = document.getElementById('connectionText');
         if (!badge || !dot || !text) return;
-
-        if (mode === 'custom') {
-          badge.className = 'mt-1 inline-flex items-center gap-1.5 text-xs text-emerald-300 bg-emerald-500/15 border border-emerald-500/30 hover:bg-emerald-500/25 px-2.5 py-0.5 rounded-full transition-colors cursor-pointer';
+        if (mode === 'cloud') {
+          badge.className = 'mt-1 inline-flex items-center gap-1.5 text-xs text-emerald-300 bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-0.5 rounded-full';
           dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse';
-          text.textContent = 'שמירה אוטומטית בענן פעילה • מוכן להעלאה לאינטרנט';
-        } else if (mode === 'preview') {
-          badge.className = 'mt-1 inline-flex items-center gap-1.5 text-xs text-emerald-300 bg-emerald-500/15 border border-emerald-500/30 hover:bg-emerald-500/25 px-2.5 py-0.5 rounded-full transition-colors cursor-pointer';
-          dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse';
-          text.textContent = 'מחובר לענן התצוגה • לחץ לחיבור ענן קבוע לאתר שלך';
+          text.textContent = 'שמירה אוטומטית בענן פעילה';
         } else {
-          badge.className = 'mt-1 inline-flex items-center gap-1.5 text-xs text-sky-300 bg-sky-500/10 border border-sky-500/20 hover:bg-sky-500/20 px-2.5 py-0.5 rounded-full transition-colors cursor-pointer';
+          badge.className = 'mt-1 inline-flex items-center gap-1.5 text-xs text-sky-300 bg-sky-500/10 border border-sky-500/20 px-2.5 py-0.5 rounded-full';
           dot.className = 'w-1.5 h-1.5 rounded-full bg-sky-400';
-          text.textContent = 'שמירה מקומית • לחץ להפעלת שמירה אוטומטית בענן';
+          text.textContent = 'שמירה מקומית';
         }
       }
 
-      // -------------------- 4. SAMPLE ARCHIVE ENTRIES GENERATOR --------------------
-      function drawRoundedRectPath(ctx, x, y, width, height, radius) {
-        ctx.beginPath();
-        ctx.moveTo(x + radius, y);
-        ctx.lineTo(x + width - radius, y);
-        ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
-        ctx.lineTo(x + width, y + height - radius);
-        ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
-        ctx.lineTo(x + radius, y + height);
-        ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
-        ctx.lineTo(x, y + radius);
-        ctx.quadraticCurveTo(x, y, x + radius, y);
-        ctx.closePath();
-      }
-
-      function generateSampleCardDataUrl(options) {
-        var canvas = document.createElement('canvas');
-        canvas.width = options.width;
-        canvas.height = options.height;
-        var ctx = canvas.getContext('2d');
-
-        var grad = ctx.createLinearGradient(0, 0, options.width, options.height);
-        grad.addColorStop(0, options.bg1);
-        grad.addColorStop(1, options.bg2);
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, options.width, options.height);
-
-        ctx.strokeStyle = options.accent;
-        ctx.lineWidth = 8;
-        drawRoundedRectPath(ctx, 20, 20, options.width - 40, options.height - 40, 24);
-        ctx.stroke();
-
-        ctx.fillStyle = options.accent;
-        drawRoundedRectPath(ctx, options.width / 2 - 165, 50, 330, 44, 22);
-        ctx.fill();
-
-        ctx.fillStyle = '#090d16';
-        ctx.font = 'bold 21px Heebo, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(options.badgeText, options.width / 2, 79);
-
-        ctx.fillStyle = '#ffffff';
-        ctx.font = '900 38px Heebo, sans-serif';
-        ctx.fillText(options.headline, options.width / 2, 165);
-
-        ctx.fillStyle = '#cbd5e1';
-        ctx.font = '600 24px Heebo, sans-serif';
-        ctx.fillText(options.subline, options.width / 2, 215);
-
-        ctx.fillStyle = 'rgba(255,255,255,0.08)';
-        drawRoundedRectPath(ctx, 55, 255, options.width - 110, options.height - 320, 18);
-        ctx.fill();
-
-        ctx.fillStyle = '#e2e8f0';
-        ctx.font = '500 20px Heebo, sans-serif';
-        var lines = options.bodyLines || [];
-        for (var i = 0; i < lines.length; i++) {
-          ctx.fillText(lines[i], options.width / 2, 310 + i * 42);
-        }
-
-        return canvas.toDataURL('image/jpeg', 0.88);
-      }
-
-      function buildSampleEntries() {
-        var date1 = getDateOffsetString(-2);
-        var date2 = getDateOffsetString(-9);
-
-        var motm1 = generateSampleCardDataUrl({
-          width: 700,
-          height: 560,
-          bg1: '#1e1b0b',
-          bg2: '#0f172a',
-          accent: '#f59e0b',
-          badgeText: '★ שחקן המשחק • הרמתון ★',
-          headline: 'עומר לוי',
-          subline: 'שלושער ובישול מכריע בדקה ה-88',
-          bodyLines: [
-            'ציון עיתון: 9.5 • מלך השערים של המחזור',
-            '״הופעה בלתי נשכחת על הדשא של הרמתון״'
-          ]
-        });
-
-        var news1Page1 = generateSampleCardDataUrl({
-          width: 960,
-          height: 620,
-          bg1: '#062019',
-          bg2: '#0f172a',
-          accent: '#10b981',
-          badgeText: 'ידיעות הרמתון • עמוד 1 מתוך 2',
-          headline: 'מהפך מטורף בדרך ל-5:4!',
-          subline: 'שער ראשי • סיכום המחזור השבועי',
-          bodyLines: [
-            'הקבוצה הלבנה חזרה מפיגור 3:1 במחצית השנייה',
-            'שער ניצחון דרמטי בתוספת הזמן הקפיץ את כולם',
-            'החליקו או לחצו להחלפה לעמוד 2 של המהדורה'
-          ]
-        });
-
-        var news1Page2 = generateSampleCardDataUrl({
-          width: 960,
-          height: 620,
-          bg1: '#071c26',
-          bg2: '#0f172a',
-          accent: '#34d399',
-          badgeText: 'ידיעות הרמתון • עמוד 2 מתוך 2',
-          headline: 'ציוני השחקנים וטבלת הכובשים',
-          subline: 'מוסף הסטטיסטיקה וראיונות מחדר ההלבשה',
-          bodyLines: [
-            'עומר לוי (9.5) • איתי מזרחי (8.5) • גיא אברהם (8.0)',
-            'שיא עונתי של 9 שערים בערב אחד',
-            'ניתן להעלות כמה תמונות שתרצו לכל מהדורת מחזור!'
-          ]
-        });
-
-        var motm2 = generateSampleCardDataUrl({
-          width: 700,
-          height: 560,
-          bg1: '#1c1917',
-          bg2: '#090d16',
-          accent: '#fbbf24',
-          badgeText: '★ שחקן המשחק • הרמתון ★',
-          headline: 'דניאל כהן',
-          subline: 'חומה בצורה בהגנה ושער מ-25 מטר',
-          bodyLines: [
-            'ציון עיתון: 9.0 • אפס טעויות לאורך כל הערב',
-            '״שלט בכל כדור גובה והוביל את הקבוצה לניצחון״'
-          ]
-        });
-
-        var news2 = generateSampleCardDataUrl({
-          width: 960,
-          height: 620,
-          bg1: '#091a24',
-          bg2: '#0b1120',
-          accent: '#34d399',
-          badgeText: 'ידיעות הרמתון • מהדורת סוף השבוע',
-          headline: 'ערב של גולים ודרמות עד השריקה',
-          subline: 'הכותרות החמות מחדר ההלבשה של הרמתון',
-          bodyLines: [
-            'הגנת הברזל סגרה את המשחק ברבע השעה האחרונה',
-            'טבלת המצטיינים מתחממת לקראת המחזור הבא',
-            'העלו את התמונות שלכם דרך כפתור ״העלאת שבוע חדש״'
-          ]
-        });
-
-        return [
-          {
-            id: 'sample_week_2',
-            matchDate: date1,
-            title: 'מחזור פתיחה • 5:4 דרמטי',
-            motmName: 'עומר לוי',
-            motmImage: motm1,
-            newspaperImages: [news1Page1, news1Page2],
-            newspaperImage: news1Page1,
-            createdAt: Date.now(),
-            updatedAt: Date.now()
-          },
-          {
-            id: 'sample_week_1',
-            matchDate: date2,
-            title: 'מחזור טרום-עונה • 3:1 חלק',
-            motmName: 'דניאל כהן',
-            motmImage: motm2,
-            newspaperImages: [news2],
-            newspaperImage: news2,
-            createdAt: Date.now() - 86400000,
-            updatedAt: Date.now() - 86400000
-          }
-        ];
-      }
-
-      // -------------------- 5. STATS, FILTERS & FEED RENDERING --------------------
+      // -------------------- 4. STATS, FILTERS & FEED RENDERING --------------------
       function updateStatsAndFilters() {
         var totalEl = document.getElementById('statTotalWeeks');
         var latestEl = document.getElementById('statLatestDate');
@@ -1945,7 +1547,7 @@
         feedEl.innerHTML = cardsHtml.join('');
       }
 
-      // -------------------- 6. UPLOAD / EDIT MODAL & MULTI-IMAGE COMPRESSION --------------------
+      // -------------------- 5. UPLOAD / EDIT MODAL & MULTI-IMAGE COMPRESSION --------------------
       function showFormError(msg) {
         var banner = document.getElementById('formErrorBanner');
         var text = document.getElementById('formErrorText');
@@ -2349,7 +1951,7 @@
         });
       }
 
-      // -------------------- 7. FULLSCREEN LIGHTBOX VIEWER --------------------
+      // -------------------- 6. FULLSCREEN LIGHTBOX VIEWER --------------------
       function updateZoomButtonUI() {
         document.querySelectorAll('.lb-zoom-btn').forEach(function (btn) {
           var z = parseFloat(btn.dataset.zoom);
@@ -2466,47 +2068,7 @@
         isDraggingLb = false;
       }
 
-      // -------------------- 8. REAL-TIME FIREBASE CLOUD SYNC ENGINE --------------------
-      function parseFlexibleFirebaseConfig(rawText) {
-        if (!rawText || typeof rawText !== 'string') return null;
-        var keys = [
-          'apiKey',
-          'authDomain',
-          'projectId',
-          'storageBucket',
-          'messagingSenderId',
-          'appId',
-          'measurementId',
-          'databaseURL'
-        ];
-        var config = {};
-        keys.forEach(function (k) {
-          var regex = new RegExp('["\']?' + k + '["\']?\\s*:\\s*["\']([^"\']+)["\']');
-          var match = rawText.match(regex);
-          if (match && match[1]) {
-            config[k] = match[1].trim();
-          }
-        });
-        if (!config.apiKey || !config.projectId) {
-          return null;
-        }
-        return config;
-      }
-
-      function getSavedExternalFirebaseConfig() {
-        if (window.__EMBEDDED_FIREBASE_CONFIG__ && typeof window.__EMBEDDED_FIREBASE_CONFIG__ === 'object' && window.__EMBEDDED_FIREBASE_CONFIG__.apiKey) {
-          return window.__EMBEDDED_FIREBASE_CONFIG__;
-        }
-        try {
-          var stored = localStorage.getItem(CUSTOM_FIREBASE_STORAGE_KEY);
-          if (stored) {
-            var parsed = JSON.parse(stored);
-            if (parsed && parsed.apiKey && parsed.projectId) return parsed;
-          }
-        } catch (e) {}
-        return null;
-      }
-
+      // -------------------- 7. REAL-TIME FIREBASE CLOUD SYNC ENGINE --------------------
       function stopCloudListeners() {
         if (typeof cloudState.unsubMatches === 'function') {
           try { cloudState.unsubMatches(); } catch (e) {}
@@ -2533,36 +2095,27 @@
         return 'לא הצלחנו להתחבר כרגע ל-Firebase (' + (code || msg || 'שגיאת רשת') + '). בדקו שהפעלתם Firestore ו-Anonymous.';
       }
 
-      async function connectToFirebaseInstance(config, mode, customToken) {
+      async function connectToFirebaseInstance(config) {
         stopCloudListeners();
 
         var appMod = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js');
         var authMod = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js');
         var fsMod = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
 
-        var instanceName = mode === 'custom'
-          ? ('haramaton_ext_' + config.projectId + '_' + Date.now())
-          : 'haramaton_preview_default';
 
-        var fbApp = appMod.initializeApp(config, instanceName);
+        var fbApp = appMod.initializeApp(config);
         var auth = authMod.getAuth(fbApp);
         var db = fsMod.getFirestore(fbApp);
 
-        if (customToken) {
-          await authMod.signInWithCustomToken(auth, customToken);
-        } else {
-          await authMod.signInAnonymously(auth);
-        }
+        await authMod.signInAnonymously(auth);
 
         if (!auth.currentUser) {
           throw new Error('Authentication failed');
         }
 
-        var appId = mode === 'preview' && typeof __app_id !== 'undefined'
-          ? __app_id
-          : 'haramaton-live';
+        var appId = 'haramaton-live';
 
-        cloudState.mode = mode;
+        cloudState.mode = 'cloud';
         cloudState.ready = true;
         cloudState.projectId = config.projectId || '';
         cloudState.config = config;
@@ -2571,7 +2124,7 @@
         cloudState.fsMod = fsMod;
         cloudState.appId = appId;
 
-        updateConnectionBadge(mode);
+        updateConnectionBadge('cloud');
 
         var settingsDocRef = fsMod.doc(db, 'artifacts', appId, 'public', 'data', 'haramaton_settings', 'config');
         var matchesColRef = fsMod.collection(db, 'artifacts', appId, 'public', 'data', 'haramaton_matches');
@@ -2688,33 +2241,21 @@
       }
 
       async function initCloudEngine() {
-        var externalCfg = getSavedExternalFirebaseConfig();
-        if (externalCfg) {
+        var config = window.__EMBEDDED_FIREBASE_CONFIG__;
+        if (config && config.apiKey && config.projectId) {
           try {
-            await connectToFirebaseInstance(externalCfg, 'custom', null);
+            await connectToFirebaseInstance(config);
             return;
           } catch (err) {
-            console.warn('External Firebase auto-connect failed:', err);
+            console.warn('Firebase connect failed:', translateFirebaseError(err));
           }
         }
-
-        if (typeof __firebase_config !== 'undefined' && __firebase_config) {
-          try {
-            var envCfg = JSON.parse(__firebase_config);
-            var token = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
-            await connectToFirebaseInstance(envCfg, 'preview', token);
-            return;
-          } catch (err) {
-            console.warn('Preview Firebase connect notice:', err);
-          }
-        }
-
         cloudState.mode = 'local';
         cloudState.ready = false;
         updateConnectionBadge('local');
       }
 
-      // -------------------- 9. SYNCHRONOUS EVENT BINDINGS & BOOTSTRAP --------------------
+      // -------------------- 8. SYNCHRONOUS EVENT BINDINGS & BOOTSTRAP --------------------
       function bindAllEventListeners() {
         // 1. Editable League Title
         var titleEditForm = document.getElementById('titleEditForm');
@@ -2842,22 +2383,6 @@
             if (submitBtn) submitBtn.disabled = false;
             if (spinner) spinner.classList.add('hidden');
           }
-        });
-
-        // 5. Load Sample Entries Button (from Empty State)
-        bindEvent('loadDemoBtn', 'click', async function () {
-          var samples = buildSampleEntries();
-          for (var i = 0; i < samples.length; i++) {
-            await LocalDB.saveMatch(samples[i]);
-          }
-          await LocalDB.saveSettings({ seeded: true });
-          allMatches = samples.slice();
-          updateStatsAndFilters();
-          renderMatchesFeed();
-          if (cloudState.ready) {
-            await syncAllLocalMatchesToCloud();
-          }
-          showToast('נטענו 2 מחזורים לדוגמה! החליפו בין התמונות ובדקו.');
         });
 
         // 6. Weekly Feed Delegation (Mobile Unified Switcher, Desktop Newspaper Switcher, Lightbox, Edit, Delete)
@@ -3161,242 +2686,6 @@
 
         bindEvent('closeLightboxBtn', 'click', closeLightbox);
 
-        // 10. Firebase Cloud Settings Modal
-        var cloudModal = document.getElementById('cloudSettingsModal');
-        var previewNotice = document.getElementById('previewCloudNotice');
-        var setupView = document.getElementById('cloudSetupView');
-        var connectedView = document.getElementById('cloudConnectedView');
-        var projectIdLabel = document.getElementById('connectedProjectIdLabel');
-        var cloudStatus = document.getElementById('cloudConfigStatus');
-
-        function refreshCloudModalUI() {
-          if (cloudStatus) cloudStatus.classList.add('hidden');
-          if (cloudState.mode === 'custom' && cloudState.ready) {
-            if (previewNotice) previewNotice.classList.add('hidden');
-            if (setupView) setupView.classList.add('hidden');
-            if (connectedView) connectedView.classList.remove('hidden');
-            if (projectIdLabel) projectIdLabel.textContent = cloudState.projectId;
-          } else {
-            if (connectedView) connectedView.classList.add('hidden');
-            if (setupView) setupView.classList.remove('hidden');
-            if (previewNotice) {
-              if (cloudState.mode === 'preview') previewNotice.classList.remove('hidden');
-              else previewNotice.classList.add('hidden');
-            }
-          }
-        }
-
-        function openCloudSettingsModal() {
-          refreshCloudModalUI();
-          if (cloudModal) cloudModal.classList.remove('hidden');
-        }
-
-        bindEvent('openCloudModalBtn', 'click', openCloudSettingsModal);
-        bindEvent('connectionBadge', 'click', openCloudSettingsModal);
-
-        bindEvent('closeCloudModalBtn', 'click', function () {
-          if (cloudModal) cloudModal.classList.add('hidden');
-        });
-        bindEvent('closeCloudConnectedBtn', 'click', function () {
-          if (cloudModal) cloudModal.classList.add('hidden');
-        });
-
-        bindEvent('connectFirebaseBtn', 'click', async function () {
-          var pasteInput = document.getElementById('firebaseConfigPasteInput');
-          var parsedConfig = parseFlexibleFirebaseConfig(pasteInput ? pasteInput.value : '');
-
-          if (!parsedConfig) {
-            if (cloudStatus) {
-              cloudStatus.textContent = 'לא זוהה קוד Firebase תקין. העתיקו את כל קטע הקוד מתוך Project settings ב-Firebase והדביקו למעלה.';
-              cloudStatus.classList.remove('hidden');
-            }
-            return;
-          }
-
-          var btn = document.getElementById('connectFirebaseBtn');
-          var spinner = document.getElementById('connectFirebaseSpinner');
-          var btnText = document.getElementById('connectFirebaseBtnText');
-          if (btn) btn.disabled = true;
-          if (spinner) spinner.classList.remove('hidden');
-          if (btnText) btnText.textContent = 'מתחבר ובודק שמירה בענן...';
-          if (cloudStatus) cloudStatus.classList.add('hidden');
-
-          try {
-            await connectToFirebaseInstance(parsedConfig, 'custom', null);
-            await syncAllLocalMatchesToCloud();
-
-            try {
-              localStorage.setItem(CUSTOM_FIREBASE_STORAGE_KEY, JSON.stringify(parsedConfig));
-            } catch (e) {}
-
-            refreshCloudModalUI();
-            showToast('החיבור לענן הצליח! כל התמונות נשמרו אוטומטית בענן.');
-          } catch (err) {
-            console.error('Connect custom Firebase failed:', err);
-            if (cloudStatus) {
-              cloudStatus.textContent = translateFirebaseError(err);
-              cloudStatus.classList.remove('hidden');
-            }
-          } finally {
-            if (btn) btn.disabled = false;
-            if (spinner) spinner.classList.add('hidden');
-            if (btnText) btnText.textContent = 'הפעל ושמור חיבור ענן';
-          }
-        });
-
-        bindEvent('disconnectFirebaseBtn', 'click', async function () {
-          try {
-            localStorage.removeItem(CUSTOM_FIREBASE_STORAGE_KEY);
-          } catch (e) {}
-          window.__EMBEDDED_FIREBASE_CONFIG__ = null;
-          stopCloudListeners();
-          cloudState.mode = 'local';
-          cloudState.ready = false;
-          cloudState.config = null;
-          cloudState.projectId = '';
-          await initCloudEngine();
-          refreshCloudModalUI();
-          showToast('חיבור הענן החיצוני הוסר.');
-        });
-
-        // 11. Save & Download Standalone Site Modal
-        var backupModal = document.getElementById('backupModal');
-        var importJsonInput = document.getElementById('importJsonInput');
-
-        bindEvent('openBackupModalBtn', 'click', function () {
-          var badge = document.getElementById('backupMatchCountBadge');
-          if (badge) badge.textContent = allMatches.length + ' מחזורים כלולים בקובץ';
-          if (backupModal) backupModal.classList.remove('hidden');
-        });
-
-        bindEvent('closeBackupModalBtn', 'click', function () {
-          if (backupModal) backupModal.classList.add('hidden');
-        });
-        bindEvent('closeBackupFooterBtn', 'click', function () {
-          if (backupModal) backupModal.classList.add('hidden');
-        });
-
-        bindEvent('downloadStandaloneHtmlBtn', 'click', function () {
-          try {
-            var docClone = document.documentElement.cloneNode(true);
-            ['backupModal', 'uploadModal', 'lightboxModal', 'deleteConfirmModal', 'cloudSettingsModal'].forEach(function (modalId) {
-              var m = docClone.querySelector('#' + modalId);
-              if (m) m.classList.add('hidden');
-            });
-
-            var feedClone = docClone.querySelector('#weeklyFeed');
-            if (feedClone) feedClone.innerHTML = '';
-            var monthBarClone = docClone.querySelector('#monthFilterBar');
-            if (monthBarClone) {
-              monthBarClone.innerHTML = '';
-              monthBarClone.classList.add('hidden');
-            }
-            var loadingClone = docClone.querySelector('#loadingState');
-            if (loadingClone) loadingClone.classList.remove('hidden');
-            var emptyClone = docClone.querySelector('#emptyState');
-            if (emptyClone) emptyClone.classList.add('hidden');
-            var toastClone = docClone.querySelector('#toastContainer');
-            if (toastClone) toastClone.innerHTML = '';
-
-            var payloadJson = JSON.stringify({
-              title: leagueTitle,
-              matches: allMatches
-            }).replace(/<\/script>/gi, '<\\/script>');
-
-            var preloadScript = docClone.querySelector('#preloadedArchiveData');
-            if (preloadScript) {
-              preloadScript.textContent = 'window.__PRELOADED_ARCHIVE__ = ' + payloadJson + ';';
-            }
-
-            var embeddedCfgScript = docClone.querySelector('#embeddedFirebaseConfigData');
-            if (embeddedCfgScript) {
-              var activeExternalConfig = (cloudState.mode === 'custom' && cloudState.config)
-                ? cloudState.config
-                : getSavedExternalFirebaseConfig();
-              var cfgJson = activeExternalConfig
-                ? JSON.stringify(activeExternalConfig).replace(/<\/script>/gi, '<\\/script>')
-                : 'null';
-              embeddedCfgScript.textContent = 'window.__EMBEDDED_FIREBASE_CONFIG__ = ' + cfgJson + ';';
-            }
-
-            var fullHtml = '<!DOCTYPE html>\n' + docClone.outerHTML;
-            var blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
-            var url = URL.createObjectURL(blob);
-            var link = document.createElement('a');
-            link.href = url;
-            link.download = 'index.html';
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-            setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
-
-            if (backupModal) backupModal.classList.add('hidden');
-            showToast('קובץ index.html המוכן להעלאה לרשת ירד למחשב שלך!');
-          } catch (err) {
-            console.error('Standalone export failed:', err);
-            showToast('אירעה שגיאה ביצירת הקובץ', 'error');
-          }
-        });
-
-        bindEvent('exportJsonBtn', 'click', function () {
-          var dataStr = JSON.stringify({
-            title: leagueTitle,
-            exportedAt: new Date().toISOString(),
-            matches: allMatches
-          }, null, 2);
-          var blob = new Blob([dataStr], { type: 'application/json;charset=utf-8' });
-          var url = URL.createObjectURL(blob);
-          var link = document.createElement('a');
-          link.href = url;
-          link.download = 'haramaton-backup-' + getDateOffsetString(0) + '.json';
-          document.body.appendChild(link);
-          link.click();
-          document.body.removeChild(link);
-          setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
-          showToast('קובץ הגיבוי (JSON) נשמר בהצלחה!');
-        });
-
-        bindEvent('importJsonBtn', 'click', function () {
-          if (importJsonInput) importJsonInput.click();
-        });
-
-        bindEvent('importJsonInput', 'change', function (e) {
-          var file = e.target.files && e.target.files[0];
-          if (!file) return;
-          var reader = new FileReader();
-          reader.onload = async function (evt) {
-            try {
-              var parsed = JSON.parse(evt.target.result);
-              var importedMatches = Array.isArray(parsed) ? parsed : (parsed.matches || []);
-              if (!Array.isArray(importedMatches) || importedMatches.length === 0) {
-                showToast('לא נמצאו מחזורים תקינים בקובץ הגיבוי', 'error');
-                return;
-              }
-              if (parsed.title) {
-                applyLeagueTitle(parsed.title);
-                await LocalDB.saveSettings({ title: parsed.title, seeded: true });
-              }
-              for (var i = 0; i < importedMatches.length; i++) {
-                await LocalDB.saveMatch(importedMatches[i]);
-              }
-              await LocalDB.saveSettings({ seeded: true });
-              allMatches = await LocalDB.getAllMatches();
-              updateStatsAndFilters();
-              renderMatchesFeed();
-              if (cloudState.ready) {
-                await syncAllLocalMatchesToCloud();
-              }
-              if (backupModal) backupModal.classList.add('hidden');
-              showToast('שוחזרו ' + importedMatches.length + ' מחזורים מהגיבוי בהצלחה!');
-            } catch (err) {
-              showToast('קובץ הגיבוי אינו תקין', 'error');
-            } finally {
-              e.target.value = '';
-            }
-          };
-          reader.readAsText(file);
-        });
-
         // 12. Keyboard Navigation (Escape + Arrow Keys in Lightbox)
         window.addEventListener('keydown', function (e) {
           var lb = document.getElementById('lightboxModal');
@@ -3423,8 +2712,6 @@
             var up = document.getElementById('uploadModal');
             var dl = document.getElementById('deleteConfirmModal');
             if (up && !up.classList.contains('hidden')) closeUploadModal();
-            if (cloudModal && !cloudModal.classList.contains('hidden')) cloudModal.classList.add('hidden');
-            if (backupModal && !backupModal.classList.contains('hidden')) backupModal.classList.add('hidden');
             if (dl && !dl.classList.contains('hidden')) {
               pendingDeleteId = null;
               dl.classList.add('hidden');
@@ -3441,24 +2728,6 @@
           applyLeagueTitle(settings.title || 'הרמתון');
 
           var storedMatches = await LocalDB.getAllMatches();
-
-          var preloaded = window.__PRELOADED_ARCHIVE__;
-          if (storedMatches.length === 0 && preloaded && Array.isArray(preloaded.matches) && preloaded.matches.length > 0) {
-            if (preloaded.title) {
-              applyLeagueTitle(preloaded.title);
-            }
-            storedMatches = preloaded.matches;
-            for (var i = 0; i < storedMatches.length; i++) {
-              await LocalDB.saveMatch(storedMatches[i]);
-            }
-            await LocalDB.saveSettings({ title: leagueTitle, seeded: true });
-          } else if (storedMatches.length === 0 && !settings.seeded) {
-            storedMatches = buildSampleEntries();
-            for (var j = 0; j < storedMatches.length; j++) {
-              await LocalDB.saveMatch(storedMatches[j]);
-            }
-            await LocalDB.saveSettings({ title: leagueTitle, seeded: true });
-          }
 
           allMatches = storedMatches;
 
