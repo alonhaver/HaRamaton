@@ -523,35 +523,10 @@
         </div>
       </div>
 
-      <!-- Dynamic Slide Switcher Tabs + Zoom + Download Controls -->
+      <!-- Dynamic Slide Switcher Tabs + Download Controls -->
       <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 max-w-full">
         <!-- Dynamic Tabs for MVP + All Edition Pages -->
         <div id="lightboxTabsContainer" class="inline-flex items-center gap-1 rounded-xl bg-slate-950 p-1 border border-slate-800 overflow-x-auto no-scrollbar max-w-[65vw] sm:max-w-md"></div>
-
-        <!-- Zoom Controls -->
-        <div class="inline-flex items-center rounded-xl bg-slate-950 border border-slate-800 p-1">
-          <button
-            type="button"
-            data-zoom="1"
-            class="lb-zoom-btn px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:bg-slate-800 transition-colors"
-          >
-            1x
-          </button>
-          <button
-            type="button"
-            data-zoom="1.5"
-            class="lb-zoom-btn px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:bg-slate-800 transition-colors"
-          >
-            1.5x
-          </button>
-          <button
-            type="button"
-            data-zoom="2.2"
-            class="lb-zoom-btn px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:bg-slate-800 transition-colors"
-          >
-            2.2x
-          </button>
-        </div>
 
         <!-- Download Image Button -->
         <button
@@ -626,7 +601,7 @@
       </button>
 
       <div class="absolute bottom-4 left-1/2 -translate-x-1/2 bg-slate-900/85 border border-slate-700/80 px-3.5 py-1.5 rounded-full text-[11px] sm:text-xs text-slate-300 pointer-events-none whitespace-nowrap">
-        לחצו פעמיים להגדלה • החליקו או השתמשו בחיצים למעבר בין תמונות
+        צבטו בשתי אצבעות להגדלה • לחצו פעמיים • החליקו למעבר בין תמונות
       </div>
     </div>
   </div>
@@ -731,6 +706,15 @@
       var dragStartY = 0;
       var lbTouchStartX = 0;
       var lbTouchStartY = 0;
+      var lbTouchStartTime = 0;
+      var lbPinch = null;
+      var lbLastTapTime = 0;
+      var lbLastTapX = 0;
+      var lbLastTapY = 0;
+      var lbSuppressSwipe = false;
+      var lbWheelTimer = null;
+      var LB_MIN_ZOOM = 1;
+      var LB_MAX_ZOOM = 4;
 
       // -------------------- 2. LOCAL CACHE (INDEXEDDB) --------------------
       var DB_NAME = 'HaramatonArchiveDB';
@@ -1818,23 +1802,29 @@
       }
 
       // -------------------- 6. FULLSCREEN LIGHTBOX VIEWER --------------------
-      function updateZoomButtonUI() {
-        document.querySelectorAll('.lb-zoom-btn').forEach(function (btn) {
-          var z = parseFloat(btn.dataset.zoom);
-          if (Math.abs(z - lbZoom) < 0.05) {
-            btn.classList.add('bg-emerald-500', 'text-slate-950');
-            btn.classList.remove('text-slate-300', 'hover:bg-slate-800');
-          } else {
-            btn.classList.remove('bg-emerald-500', 'text-slate-950');
-            btn.classList.add('text-slate-300', 'hover:bg-slate-800');
-          }
-        });
+      function lbIsVideoSlide() {
+        var videoEl = $('lightboxVideo');
+        return !!(videoEl && !videoEl.classList.contains('hidden'));
       }
 
-      function applyLightboxTransform() {
+      function clampLbPan() {
+        var imgEl = $('lightboxImage');
+        var stageEl = $('lightboxStage');
+        if (!imgEl || !stageEl || lbZoom <= 1) {
+          if (lbZoom <= 1) { lbTranslateX = 0; lbTranslateY = 0; }
+          return;
+        }
+        var maxX = Math.max(0, (imgEl.offsetWidth * lbZoom - stageEl.clientWidth) / 2);
+        var maxY = Math.max(0, (imgEl.offsetHeight * lbZoom - stageEl.clientHeight) / 2);
+        lbTranslateX = Math.max(-maxX, Math.min(maxX, lbTranslateX));
+        lbTranslateY = Math.max(-maxY, Math.min(maxY, lbTranslateY));
+      }
+
+      function applyLightboxTransform(instant) {
         var imgEl = $('lightboxImage');
         var stageEl = $('lightboxStage');
         if (!imgEl) return;
+        imgEl.style.transition = instant ? 'none' : '';
         imgEl.style.transform = 'translate(' + lbTranslateX + 'px, ' + lbTranslateY + 'px) scale(' + lbZoom + ')';
         if (stageEl) {
           if (lbZoom > 1) {
@@ -1845,12 +1835,30 @@
         }
       }
 
+      // Zoom to newZoom keeping the point under (clientX, clientY) fixed.
+      function setLbZoomAt(newZoom, clientX, clientY, instant) {
+        var stageEl = $('lightboxStage');
+        newZoom = Math.max(LB_MIN_ZOOM, Math.min(LB_MAX_ZOOM, newZoom));
+        if (stageEl && lbZoom > 0) {
+          var rect = stageEl.getBoundingClientRect();
+          var cx = rect.left + rect.width / 2;
+          var cy = rect.top + rect.height / 2;
+          var ratio = newZoom / lbZoom;
+          lbTranslateX = (clientX - cx) - ratio * ((clientX - cx) - lbTranslateX);
+          lbTranslateY = (clientY - cy) - ratio * ((clientY - cy) - lbTranslateY);
+        }
+        lbZoom = newZoom;
+        clampLbPan();
+        applyLightboxTransform(instant);
+      }
+
       function resetLightboxTransform() {
         lbZoom = 1;
         lbTranslateX = 0;
         lbTranslateY = 0;
+        lbPinch = null;
+        isDraggingLb = false;
         applyLightboxTransform();
-        updateZoomButtonUI();
       }
 
       function renderLightboxContent() {
@@ -1939,7 +1947,7 @@
         var lbModal = $('lightboxModal');
         if (lbModal) lbModal.classList.add('hidden');
         lightboxMatch = null;
-        isDraggingLb = false;
+        resetLightboxTransform();
       }
 
       // -------------------- 7. REAL-TIME FIREBASE CLOUD SYNC ENGINE --------------------
@@ -2452,32 +2460,28 @@
           renderLightboxContent();
         });
 
-        document.querySelectorAll('.lb-zoom-btn').forEach(function (btn) {
-          btn.addEventListener('click', function () {
-            lbZoom = parseFloat(btn.dataset.zoom);
-            if (lbZoom === 1) {
-              lbTranslateX = 0;
-              lbTranslateY = 0;
-            }
-            applyLightboxTransform();
-            updateZoomButtonUI();
-          });
-        });
-
         var lightboxStage = bindEvent('lightboxStage', 'dblclick', function (e) {
-          if (e.target.closest('button')) return;
+          if (e.target.closest('button') || lbIsVideoSlide()) return;
           if (lbZoom > 1) {
             resetLightboxTransform();
           } else {
-            lbZoom = 1.8;
-            applyLightboxTransform();
-            updateZoomButtonUI();
+            setLbZoomAt(2, e.clientX, e.clientY, false);
           }
         });
 
         if (lightboxStage) {
+          // Desktop: mouse wheel zoom centred on cursor
+          lightboxStage.addEventListener('wheel', function (e) {
+            if (e.target.closest('button') || lbIsVideoSlide()) return;
+            e.preventDefault();
+            var factor = Math.exp(-e.deltaY * 0.0015);
+            setLbZoomAt(lbZoom * factor, e.clientX, e.clientY, true);
+            if (lbWheelTimer) clearTimeout(lbWheelTimer);
+            lbWheelTimer = setTimeout(function () { applyLightboxTransform(false); }, 160);
+          }, { passive: false });
+
           lightboxStage.addEventListener('mousedown', function (e) {
-            if (e.target.closest('button') || lbZoom <= 1) return;
+            if (e.target.closest('button') || lbZoom <= 1 || lbIsVideoSlide()) return;
             isDraggingLb = true;
             dragStartX = e.clientX - lbTranslateX;
             dragStartY = e.clientY - lbTranslateY;
@@ -2488,49 +2492,135 @@
             if (!isDraggingLb) return;
             lbTranslateX = e.clientX - dragStartX;
             lbTranslateY = e.clientY - dragStartY;
-            applyLightboxTransform();
+            clampLbPan();
+            applyLightboxTransform(true);
           });
 
           window.addEventListener('mouseup', function () {
             if (isDraggingLb) {
               isDraggingLb = false;
               lightboxStage.classList.remove('cursor-grabbing-custom');
+              applyLightboxTransform(false);
             }
           });
 
+          function lbTouchDist(t) {
+            var dx = t[0].clientX - t[1].clientX;
+            var dy = t[0].clientY - t[1].clientY;
+            return Math.sqrt(dx * dx + dy * dy);
+          }
+
           lightboxStage.addEventListener('touchstart', function (e) {
-            if (e.touches.length !== 1) return;
-            lbTouchStartX = e.touches[0].clientX;
-            lbTouchStartY = e.touches[0].clientY;
-            if (lbZoom > 1) {
-              isDraggingLb = true;
-              dragStartX = e.touches[0].clientX - lbTranslateX;
-              dragStartY = e.touches[0].clientY - lbTranslateY;
+            if (e.target.closest('button') || lbIsVideoSlide()) return;
+            if (e.touches.length === 2) {
+              e.preventDefault();
+              isDraggingLb = false;
+              lbSuppressSwipe = true;
+              lbPinch = {
+                startDist: lbTouchDist(e.touches),
+                startZoom: lbZoom,
+                startMidX: (e.touches[0].clientX + e.touches[1].clientX) / 2,
+                startMidY: (e.touches[0].clientY + e.touches[1].clientY) / 2,
+                startTx: lbTranslateX,
+                startTy: lbTranslateY
+              };
+            } else if (e.touches.length === 1) {
+              lbTouchStartX = e.touches[0].clientX;
+              lbTouchStartY = e.touches[0].clientY;
+              lbTouchStartTime = Date.now();
+              if (lbZoom > 1) {
+                isDraggingLb = true;
+                dragStartX = e.touches[0].clientX - lbTranslateX;
+                dragStartY = e.touches[0].clientY - lbTranslateY;
+              }
             }
-          }, { passive: true });
+          }, { passive: false });
 
           lightboxStage.addEventListener('touchmove', function (e) {
-            if (!isDraggingLb || e.touches.length !== 1 || lbZoom <= 1) return;
-            lbTranslateX = e.touches[0].clientX - dragStartX;
-            lbTranslateY = e.touches[0].clientY - dragStartY;
-            applyLightboxTransform();
-          }, { passive: true });
+            if (lbPinch && e.touches.length === 2) {
+              e.preventDefault();
+              var rect = lightboxStage.getBoundingClientRect();
+              var cx = rect.left + rect.width / 2;
+              var cy = rect.top + rect.height / 2;
+              var midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+              var midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+              var newZoom = Math.max(LB_MIN_ZOOM, Math.min(LB_MAX_ZOOM,
+                lbPinch.startZoom * lbTouchDist(e.touches) / lbPinch.startDist));
+              var ratio = newZoom / lbPinch.startZoom;
+              lbTranslateX = (midX - cx) - ratio * ((lbPinch.startMidX - cx) - lbPinch.startTx);
+              lbTranslateY = (midY - cy) - ratio * ((lbPinch.startMidY - cy) - lbPinch.startTy);
+              lbZoom = newZoom;
+              clampLbPan();
+              applyLightboxTransform(true);
+            } else if (isDraggingLb && e.touches.length === 1 && lbZoom > 1) {
+              e.preventDefault();
+              lbTranslateX = e.touches[0].clientX - dragStartX;
+              lbTranslateY = e.touches[0].clientY - dragStartY;
+              clampLbPan();
+              applyLightboxTransform(true);
+            }
+          }, { passive: false });
 
           lightboxStage.addEventListener('touchend', function (e) {
-            if (lbZoom === 1 && lightboxMatch && e.changedTouches.length === 1) {
-              var dx = e.changedTouches[0].clientX - lbTouchStartX;
-              var dy = e.changedTouches[0].clientY - lbTouchStartY;
+            if (lbPinch) {
+              if (e.touches.length < 2) {
+                lbPinch = null;
+                if (lbZoom <= 1.02) resetLightboxTransform();
+                else applyLightboxTransform(false);
+                // Continue as one-finger pan with the remaining finger
+                if (e.touches.length === 1 && lbZoom > 1) {
+                  isDraggingLb = true;
+                  dragStartX = e.touches[0].clientX - lbTranslateX;
+                  dragStartY = e.touches[0].clientY - lbTranslateY;
+                  lbTouchStartX = e.touches[0].clientX;
+                  lbTouchStartY = e.touches[0].clientY;
+                }
+              }
+              return;
+            }
+            isDraggingLb = false;
+            if (e.changedTouches.length !== 1 || e.target.closest('button') || lbIsVideoSlide()) return;
+            var endX = e.changedTouches[0].clientX;
+            var endY = e.changedTouches[0].clientY;
+            var dx = endX - lbTouchStartX;
+            var dy = endY - lbTouchStartY;
+            var quick = Date.now() - lbTouchStartTime < 300;
+            var still = Math.abs(dx) < 12 && Math.abs(dy) < 12;
+            if (quick && still) {
+              // Double-tap toggles zoom
+              if (Date.now() - lbLastTapTime < 320 &&
+                  Math.abs(endX - lbLastTapX) < 40 && Math.abs(endY - lbLastTapY) < 40) {
+                lbLastTapTime = 0;
+                if (lbZoom > 1) resetLightboxTransform();
+                else setLbZoomAt(2, endX, endY, false);
+              } else {
+                lbLastTapTime = Date.now();
+                lbLastTapX = endX;
+                lbLastTapY = endY;
+              }
+              return;
+            }
+            if (!lbSuppressSwipe && lbZoom === 1 && lightboxMatch) {
               if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.2) {
                 var slides = getMatchMediaSlides(lightboxMatch);
                 if (slides.length > 1) {
                   lightboxSlideIndex = dx < 0
                     ? (lightboxSlideIndex + 1) % slides.length
                     : (lightboxSlideIndex - 1 + slides.length) % slides.length;
+                  resetLightboxTransform();
                   renderLightboxContent();
                 }
               }
             }
+            lbSuppressSwipe = false;
+          });
+
+          lightboxStage.addEventListener('touchcancel', function () {
+            lbPinch = null;
             isDraggingLb = false;
+            lbSuppressSwipe = false;
+            if (lbZoom <= 1.02) resetLightboxTransform();
+            else applyLightboxTransform(false);
           });
         }
 
@@ -2559,6 +2649,16 @@
           if (lb && !lb.classList.contains('hidden')) {
             if (e.key === 'Escape') {
               closeLightbox();
+              return;
+            }
+            if (!lbIsVideoSlide() && (e.key === '+' || e.key === '=' || e.key === '-' || e.key === '0')) {
+              var stageEl = $('lightboxStage');
+              var rect = stageEl ? stageEl.getBoundingClientRect() : null;
+              var ccx = rect ? rect.left + rect.width / 2 : 0;
+              var ccy = rect ? rect.top + rect.height / 2 : 0;
+              if (e.key === '0') resetLightboxTransform();
+              else if (e.key === '-') setLbZoomAt(lbZoom / 1.3, ccx, ccy, false);
+              else setLbZoomAt(lbZoom * 1.3, ccx, ccy, false);
               return;
             }
             if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && lightboxMatch) {
