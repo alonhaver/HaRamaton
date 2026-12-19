@@ -97,7 +97,7 @@
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 sm:py-4">
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
 
-        <!-- Brand & Editable League Title -->
+        <!-- Brand & League Title -->
         <div class="flex items-center gap-3 min-w-0">
           <div class="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl emerald-gradient flex items-center justify-center shadow-emerald-glow shrink-0">
             <svg class="w-6 h-6 sm:w-7 sm:h-7 text-slate-950" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -112,21 +112,10 @@
           </div>
 
           <div class="min-w-0 flex-1">
-            <div id="titleDisplayContainer" class="flex items-center gap-2">
+            <div class="flex items-center gap-2">
               <h1 id="leagueTitleText" class="font-display text-xl sm:text-2xl font-black tracking-tight text-white truncate">
                 הרמתון
               </h1>
-              <button
-                id="editTitleBtn"
-                type="button"
-                title="ערוך את שם הליגה"
-                class="p-1.5 rounded-lg text-slate-400 hover:text-amber-400 hover:bg-slate-800/80 transition-colors shrink-0"
-              >
-                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"></path>
-                  <path d="m15 5 4 4"></path>
-                </svg>
-              </button>
             </div>
 
             <!-- Live Storage & Cloud Sync Status Pill -->
@@ -137,30 +126,6 @@
               <span id="connectionDot" class="w-1.5 h-1.5 rounded-full bg-sky-400"></span>
               <span id="connectionText">מתחבר לענן...</span>
             </div>
-
-            <!-- Inline Title Editor Form -->
-            <form id="titleEditForm" class="hidden flex items-center gap-2">
-              <input
-                id="leagueTitleInput"
-                type="text"
-                maxlength="40"
-                placeholder="הזן שם ליגה..."
-                class="bg-slate-900 border border-emerald-500/50 rounded-xl px-3 py-1 text-base sm:text-lg font-bold text-white focus:outline-none focus:ring-2 focus:ring-emerald-400 w-48 sm:w-64"
-              />
-              <button
-                type="submit"
-                class="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs sm:text-sm transition-colors"
-              >
-                שמור
-              </button>
-              <button
-                id="cancelEditTitleBtn"
-                type="button"
-                class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs sm:text-sm transition-colors"
-              >
-                ביטול
-              </button>
-            </form>
           </div>
         </div>
 
@@ -2210,38 +2175,7 @@
 
       // -------------------- 8. SYNCHRONOUS EVENT BINDINGS & BOOTSTRAP --------------------
       function bindAllEventListeners() {
-        // 1. Editable League Title
-        var titleEditForm = $('titleEditForm');
-        var titleDisplayContainer = $('titleDisplayContainer');
-        var leagueTitleInput = $('leagueTitleInput');
-
-        bindEvent('editTitleBtn', 'click', function () {
-          if (leagueTitleInput) leagueTitleInput.value = leagueTitle;
-          if (titleDisplayContainer) titleDisplayContainer.classList.add('hidden');
-          if (titleEditForm) titleEditForm.classList.remove('hidden');
-          if (leagueTitleInput) leagueTitleInput.focus();
-        });
-
-        bindEvent('cancelEditTitleBtn', 'click', function () {
-          if (titleEditForm) titleEditForm.classList.add('hidden');
-          if (titleDisplayContainer) titleDisplayContainer.classList.remove('hidden');
-        });
-
-        bindEvent('titleEditForm', 'submit', async function (e) {
-          e.preventDefault();
-          var newTitle = (leagueTitleInput && leagueTitleInput.value.trim()) || 'הרמתון';
-          applyLeagueTitle(newTitle);
-          if (titleEditForm) titleEditForm.classList.add('hidden');
-          if (titleDisplayContainer) titleDisplayContainer.classList.remove('hidden');
-
-          await LocalDB.saveSettings({ title: newTitle });
-          if (cloudState.ready) {
-            await saveSettingsToCloud(newTitle);
-          }
-          showToast('שם הליגה עודכן ונשמר בהצלחה!');
-        });
-
-        // 2. Upload Modal Open / Close Triggers
+        // 1. Upload Modal Open / Close Triggers
         bindEvent('openUploadModalBtn', 'click', openNewUploadModal);
         bindEvent('emptyUploadBtn', 'click', openNewUploadModal);
         bindEvent('closeUploadModalBtn', 'click', closeUploadModal);
