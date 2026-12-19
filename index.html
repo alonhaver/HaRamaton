@@ -848,7 +848,7 @@
       function arrowBtn(action, safeId, label, side, extraClass) {
         var isPrev = side.indexOf('right') === 0;
         return '<button type="button" aria-label="' + label + '" data-action="' + action + '" data-id="' + safeId + '" ' +
-          'class="absolute ' + side + ' top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-slate-950/85 text-white border shadow-lg flex items-center justify-center ' + extraClass + '">' +
+          'class="absolute ' + side + ' top-1/2 -translate-y-1/2 z-10 w-11 h-11 rounded-full bg-slate-950/85 text-white border shadow-lg flex items-center justify-center ' + extraClass + '">' +
           icon(isPrev ? 'chevronRight' : 'chevronLeft', 'w-5 h-5') + '</button>';
       }
 
@@ -1173,7 +1173,7 @@
 
           return (
             '<button type="button" data-action="mobile-goto" data-id="' + safeId + '" data-index="' + idx + '" ' +
-              'class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all shrink-0 ' + btnClass + '">' +
+              'class="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[44px] rounded-xl text-xs font-bold border transition-all shrink-0 ' + btnClass + '">' +
               iconSvg +
               '<span>' + escapeHtml(slide.tabLabel) + '</span>' +
             '</button>'
@@ -1182,15 +1182,16 @@
 
         // Dot indicators
         var dotsHtml = slides.length > 1
-          ? '<div class="flex items-center justify-center gap-1.5 py-2.5 bg-slate-950/90 border-t border-slate-800/80">' +
+          ? '<div class="flex items-center justify-center bg-slate-950/90 border-t border-slate-800/80">' +
               slides.map(function (slide, idx) {
                 var active = idx === activeIdx;
                 var dotClass = active
                   ? (slide.type === 'motm' ? 'w-5 bg-amber-400' : 'w-5 bg-emerald-400')
-                  : 'w-2 bg-slate-700 hover:bg-slate-600';
+                  : 'w-2 bg-slate-700 group-hover:bg-slate-600';
                 return (
                   '<button type="button" aria-label="תמונה ' + (idx + 1) + '" data-action="mobile-goto" data-id="' + safeId + '" data-index="' + idx + '" ' +
-                    'class="h-2 rounded-full transition-all ' + dotClass + '"></button>'
+                    'class="group h-11 min-w-[44px] flex items-center justify-center">' +
+                    '<span class="block h-2 rounded-full transition-all ' + dotClass + '"></span></button>'
                 );
               }).join('') +
             '</div>'
