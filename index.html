@@ -430,17 +430,17 @@
                   <path d="M15 18h-5"></path>
                   <path d="M10 6h8v4h-8V6Z"></path>
                 </svg>
-                <span>תמונות וסרטונים למהדורת המחזור (עיתון סיכום)</span>
+                <span>תמונות למהדורת המחזור (עיתון סיכום)</span>
                 <span class="text-rose-400">*</span>
               </label>
-              <span class="text-[11px] text-emerald-400/80 font-medium">ניתן לבחור כמה תמונות וסרטונים</span>
+              <span class="text-[11px] text-emerald-400/80 font-medium">ניתן לבחור כמה תמונות</span>
             </div>
 
             <div
               id="newsDropZone"
               class="relative group border-2 border-dashed border-emerald-500/35 hover:border-emerald-400 bg-slate-950/70 rounded-2xl p-4 text-center transition-all cursor-pointer min-h-[240px] flex flex-col items-center justify-center overflow-hidden"
             >
-              <input id="newsFileInput" type="file" accept="image/*,video/*" multiple class="hidden" />
+              <input id="newsFileInput" type="file" accept="image/*" multiple class="hidden" />
 
               <!-- Empty Drop Prompt -->
               <div id="newsPrompt" class="space-y-2 pointer-events-none">
@@ -450,8 +450,8 @@
                     <path d="M10 6h8v4h-8V6Z"></path>
                   </svg>
                 </div>
-                <p class="text-sm font-bold text-slate-200">גררו לכאן תמונות או סרטונים, או לחצו לבחירה</p>
-                <p class="text-xs text-slate-500">בחרו כמה עמודים וסרטונים שתרצו למהדורת המחזור</p>
+                <p class="text-sm font-bold text-slate-200">גררו לכאן תמונות, או לחצו לבחירה</p>
+                <p class="text-xs text-slate-500">בחרו כמה עמודים שתרצו למהדורת המחזור</p>
               </div>
 
               <!-- Multi-Image Preview Container -->
@@ -676,7 +676,7 @@
 
       // Upload / Edit Form State
       var compressedMotmDataUrl = '';
-      var newsMediaItems = []; // Edition media: { src, file? } — images as data URLs, videos as File + preview URL
+      var newsMediaItems = []; // Edition images: { src } — data URLs, or stored srcs when editing
       var pendingDeleteId = null;
 
       // Cloud Sync State ('local' | 'cloud')
@@ -688,8 +688,6 @@
         db: null,
         auth: null,
         fsMod: null,
-        storage: null,
-        storageMod: null,
         appId: 'haramaton-live',
         unsubMatches: null,
         unsubSettings: null
@@ -1477,14 +1475,14 @@
 
         if (countBadgeEl) {
           countBadgeEl.textContent = newsMediaItems.length === 1
-            ? 'פריט אחד נבחר'
-            : (newsMediaItems.length + ' פריטים נבחרו');
+            ? 'תמונה אחת נבחרה'
+            : (newsMediaItems.length + ' תמונות נבחרו');
         }
 
         gridEl.innerHTML = newsMediaItems.map(function (item, idx) {
           var isFirst = idx === 0;
           var isLast = idx === newsMediaItems.length - 1;
-          var itemIsVideo = !!(item.file && item.file.type.indexOf('video/') === 0) || isVideoSrc(item.src);
+          var itemIsVideo = isVideoSrc(item.src);
           var thumbHtml = itemIsVideo
             ? '<video src="' + safeMediaSrc(item.src) + '" muted preload="metadata" playsinline class="h-full w-full object-cover"></video>'
             : '<img src="' + safeImageSrc(item.src) + '" alt="עמוד ' + (idx + 1) + '" loading="lazy" decoding="async" class="h-full w-full object-cover" />';
@@ -1718,25 +1716,17 @@
 
         async function processSelectedNewsFiles(fileList) {
           var files = Array.prototype.slice.call(fileList || []).filter(function (f) {
-            return f && f.type && (f.type.indexOf('image/') === 0 || f.type.indexOf('video/') === 0);
+            return f && f.type && f.type.indexOf('image/') === 0;
           });
           if (files.length === 0) {
-            showFormError('אנא בחרו קובצי תמונה או סרטון תקינים.');
+            showFormError('אנא בחרו קובצי תמונה תקינים.');
             return;
           }
           hideFormError();
           for (var i = 0; i < files.length; i++) {
             try {
-              if (files[i].type.indexOf('video/') === 0) {
-                if (files[i].size > 50 * 1024 * 1024) {
-                  showFormError('הסרטון גדול מדי (מקסימום 50MB).');
-                  continue;
-                }
-                newsMediaItems.push({ src: URL.createObjectURL(files[i]), file: files[i] });
-              } else {
-                var res = await compressImageFile(files[i], 1100, 0.74, 200);
-                newsMediaItems.push({ src: res.dataUrl });
-              }
+              var res = await compressImageFile(files[i], 1100, 0.74, 200);
+              newsMediaItems.push({ src: res.dataUrl });
             } catch (err) {
               showFormError(err.message || 'שגיאה בעיבוד אחד הקבצים');
             }
@@ -1983,13 +1973,11 @@
         var appMod = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js');
         var authMod = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js');
         var fsMod = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
-        var storageMod = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js');
 
 
         var fbApp = appMod.initializeApp(config);
         var auth = authMod.getAuth(fbApp);
         var db = fsMod.getFirestore(fbApp);
-        var storage = storageMod.getStorage(fbApp);
 
         await authMod.signInAnonymously(auth);
 
@@ -2006,8 +1994,6 @@
         cloudState.db = db;
         cloudState.auth = auth;
         cloudState.fsMod = fsMod;
-        cloudState.storage = storage;
-        cloudState.storageMod = storageMod;
         cloudState.appId = appId;
 
         updateConnectionBadge('cloud');
@@ -2061,20 +2047,6 @@
         );
       }
 
-      async function uploadVideoToStorage(file) {
-        if (!cloudState.ready || !cloudState.storage || !cloudState.storageMod) {
-          throw new Error('העלאת סרטון דורשת חיבור לענן. המתינו לחיבור ונסו שוב.');
-        }
-        var ext = (file.name.split('.').pop() || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '') || 'mp4';
-        var path = 'haramaton/videos/' + Date.now() + '-' + Math.random().toString(36).slice(2, 9) + '.' + ext;
-        var ref = cloudState.storageMod.ref(cloudState.storage, path);
-        try {
-          await cloudState.storageMod.uploadBytes(ref, file, { contentType: file.type });
-        } catch (err) {
-          throw new Error('העלאת הסרטון נכשלה. בדקו ב-Firebase שה-Storage מופעל ושהחוקים מאפשרים העלאה.');
-        }
-        return cloudState.storageMod.getDownloadURL(ref);
-      }
 
       async function saveMatchToCloud(matchRecord) {
         if (!cloudState.ready || !cloudState.db || !cloudState.auth || !cloudState.auth.currentUser) return;
@@ -2197,7 +2169,7 @@
             return;
           }
           if (!newsMediaItems || newsMediaItems.length === 0) {
-            showFormError('אנא העלו לפחות תמונה או סרטון אחד למהדורת המחזור.');
+            showFormError('אנא העלו לפחות תמונה אחת למהדורת המחזור.');
             return;
           }
 
@@ -2211,12 +2183,7 @@
               ? allMatches.find(function (m) { return m.id === editId; })
               : null;
 
-            var resolvedNewsSrcs = [];
-            for (var n = 0; n < newsMediaItems.length; n++) {
-              resolvedNewsSrcs.push(newsMediaItems[n].file
-                ? await uploadVideoToStorage(newsMediaItems[n].file)
-                : newsMediaItems[n].src);
-            }
+            var resolvedNewsSrcs = newsMediaItems.map(function (item) { return item.src; });
 
             var matchRecord = {
               id: editId || generateUniqueId(),
